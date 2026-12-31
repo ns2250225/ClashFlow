@@ -2,7 +2,7 @@ use anyhow::{Context, Result, anyhow};
 use clashflow_common::{AppSettings, DnsEnhancedMode, DnsOverrideConfig};
 use serde_yaml_ng::{Mapping, Value};
 
-/// Built-in minimal valid Mihomo starter profile used before the user imports a subscription.
+/// Built-in minimal valid Clash/meow-rs starter profile used before the user imports a subscription.
 pub const DEFAULT_STARTER_YAML: &str = r#"mixed-port: 7890
 allow-lan: false
 mode: rule
@@ -61,19 +61,23 @@ pub fn build_runtime_config(profile_yaml: &str, settings: &AppSettings) -> Resul
     root.remove(Value::from("port"));
     root.remove(Value::from("socks-port"));
 
-    // Configure TUN block
+    // Configure TUN block (clean meow-rs schema, stripping Mihomo-only unsupported keys)
     let mut tun_map = root
         .get(Value::from("tun"))
         .and_then(|v| v.as_mapping())
         .cloned()
         .unwrap_or_default();
 
+    tun_map.remove(Value::from("strict-route"));
+    tun_map.remove(Value::from("auto-detect-interface"));
+    tun_map.remove(Value::from("auto-redirect"));
+    tun_map.remove(Value::from("endpoint-independent-nat"));
+
     set_key(&mut tun_map, "enable", Value::from(settings.tun_mode));
     if settings.tun_mode {
-        set_key(&mut tun_map, "stack", Value::from(settings.tun_stack.clone()));
+        let normalized_stack = normalize_meow_tun_stack(&settings.tun_stack);
+        set_key(&mut tun_map, "stack", Value::from(normalized_stack));
         set_key(&mut tun_map, "auto-route", Value::from(true));
-        set_key(&mut tun_map, "auto-detect-interface", Value::from(true));
-        set_key(&mut tun_map, "strict-route", Value::from(true));
         if !tun_map.contains_key(Value::from("mtu")) {
             set_key(&mut tun_map, "mtu", Value::from(9000u64));
         }
@@ -83,7 +87,7 @@ pub fn build_runtime_config(profile_yaml: &str, settings: &AppSettings) -> Resul
             Value::Sequence(vec![Value::from("any:53"), Value::from("tcp://any:53")]),
         );
 
-        // Mihomo TUN requires DNS to be enabled; only inject fallback defaults if user DNS override is off
+        // meow-rs TUN requires fake-ip DNS to match domain rules; only inject fallback defaults if user DNS override is off
         if !settings.dns_override.enable {
             ensure_dns_for_tun(root);
         }
@@ -271,6 +275,15 @@ fn ensure_dns_for_tun(root: &mut Mapping) {
     set_key(root, "dns", Value::Mapping(dns_map));
 }
 
+pub fn normalize_meow_tun_stack(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "system" => "system",
+        "mixed" => "mixed",
+        // meow-rs userspace stack is lwIP; map legacy `gvisor` or unknown values cleanly to `lwip`
+        _ => "lwip",
+    }
+}
+
 fn set_key(map: &mut Mapping, key: &str, value: Value) {
     map.insert(Value::from(key), value);
 }
@@ -300,6 +313,9 @@ mod tests {
         assert_eq!(parsed["mixed-port"].as_u64(), Some(7891));
         assert_eq!(parsed["mode"].as_str(), Some("global"));
         assert_eq!(parsed["tun"]["enable"].as_bool(), Some(true));
+        assert_eq!(parsed["tun"]["stack"].as_str(), Some("lwip"));
+        assert!(parsed["tun"]["strict-route"].is_null());
+        assert!(parsed["tun"]["auto-detect-interface"].is_null());
         assert_eq!(parsed["dns"]["enable"].as_bool(), Some(true));
         assert_eq!(
             parsed["rules"][0].as_str(),

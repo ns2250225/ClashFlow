@@ -1,14 +1,14 @@
 use anyhow::{Result, anyhow};
 use clashflow_common::{
-    SERVICE_NAME, ServiceInstallStatus, ServiceRequest, ServiceResponse, find_mihomo_bin,
-    find_service_bin, find_wintun_dll, send_pipe_request,
+    PROTOCOL_VERSION, SERVICE_NAME, ServiceInstallStatus, ServiceRequest, ServiceResponse,
+    find_core_bin, find_service_bin, find_wintun_dll, send_pipe_request,
 };
 use std::path::Path;
 
 /// Query the live status of the TUN Enhancement Windows Service (`ClashFlowService`).
 /// Works cleanly from a non-elevated user process.
 pub fn query_service_status() -> ServiceInstallStatus {
-    // Fast path: if the Named Pipe responds to Ping, the service is installed and running.
+    // Fast path: if the Named Pipe responds to Ping, verify protocol/core version matches meow-rs.
     if let Ok(ServiceResponse::Pong {
         version,
         service_pid,
@@ -17,6 +17,9 @@ pub fn query_service_status() -> ServiceInstallStatus {
         ..
     }) = send_pipe_request(&ServiceRequest::Ping)
     {
+        if version != PROTOCOL_VERSION {
+            return ServiceInstallStatus::Outdated { version };
+        }
         return ServiceInstallStatus::Running {
             version,
             service_pid,
@@ -124,10 +127,10 @@ pub fn install_service_elevated() -> Result<()> {
     let service_exe = find_service_bin().ok_or_else(|| {
         anyhow!("未找到 clashflow-service.exe，请先编译或确保服务组件与主程序在同一目录")
     })?;
-    let mihomo_bin = find_mihomo_bin()
-        .ok_or_else(|| anyhow!("未找到 mihomo.exe，请先运行下载脚本或检查 resources 目录"))?;
+    let core_bin = find_core_bin()
+        .ok_or_else(|| anyhow!("未找到 meow.exe，请先运行下载脚本或检查 resources 目录"))?;
 
-    let mut params = format!("install --mihomo \"{}\"", mihomo_bin.display());
+    let mut params = format!("install --core \"{}\"", core_bin.display());
     if let Some(wintun) = find_wintun_dll() {
         params.push_str(&format!(" --wintun \"{}\"", wintun.display()));
     }

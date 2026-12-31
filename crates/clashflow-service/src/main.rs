@@ -39,9 +39,11 @@ fn main() -> Result<()> {
 
     match cmd {
         "install" => {
-            let mihomo_arg = parse_flag(&args, "--mihomo").map(PathBuf::from);
+            let core_arg = parse_flag(&args, "--core")
+                .or_else(|| parse_flag(&args, "--mihomo"))
+                .map(PathBuf::from);
             let wintun_arg = parse_flag(&args, "--wintun").map(PathBuf::from);
-            installer::install_service(mihomo_arg, wintun_arg)
+            installer::install_service(core_arg, wintun_arg)
         }
         "uninstall" => installer::uninstall_service(),
         "start" => installer::start_existing_service(),

@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, anyhow};
 use clashflow_common::{
-    ServiceResponse, find_mihomo_bin, installed_service_mihomo_exe, installed_service_wintun_dll,
+    CORE_BIN_NAME, ServiceResponse, find_core_bin, installed_service_core_exe,
+    installed_service_wintun_dll,
 };
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
@@ -82,10 +83,10 @@ impl CoreRunner {
         std::fs::create_dir_all(&cfg_dir_path)
             .with_context(|| format!("创建运行目录失败: {}", config_dir))?;
 
-        let mihomo_bin = self.resolve_mihomo_bin(requested_bin)?;
+        let core_bin = self.resolve_core_bin(requested_bin)?;
 
-        // Ensure wintun.dll is available both next to mihomo.exe and in config_dir
-        ensure_wintun_available(&mihomo_bin, &cfg_dir_path);
+        // Ensure wintun.dll is available both next to meow.exe and in config_dir
+        ensure_wintun_available(&core_bin, &cfg_dir_path);
 
         // Stop any existing managed core before starting a new instance
         self.stop_core();
@@ -102,7 +103,7 @@ impl CoreRunner {
             .with_context(|| format!("无法创建内核日志文件: {}", log_file))?;
         let stderr_file = stdout_file.try_clone()?;
 
-        let mut cmd = Command::new(&mihomo_bin);
+        let mut cmd = Command::new(&core_bin);
         cmd.arg("-d")
             .arg(&cfg_dir_path)
             .arg("-f")
@@ -117,7 +118,7 @@ impl CoreRunner {
 
         let mut child = cmd
             .spawn()
-            .with_context(|| format!("启动 Mihomo 内核失败: {}", mihomo_bin.display()))?;
+            .with_context(|| format!("启动 meow-rs 内核失败: {}", core_bin.display()))?;
         let pid = child.id();
 
         #[cfg(windows)]
@@ -134,7 +135,7 @@ impl CoreRunner {
             }
             let log_tail = read_log_tail(&log_path, 600);
             let msg = format!(
-                "Mihomo 内核启动后立即退出 ({exit_status}){}",
+                "meow-rs 内核启动后立即退出 ({exit_status}){}",
                 if log_tail.is_empty() {
                     String::new()
                 } else {
@@ -174,7 +175,7 @@ impl CoreRunner {
         if let Some(running) = guard.core.as_mut() {
             match running.child.try_wait() {
                 Ok(Some(status)) => {
-                    exited_err = Some(format!("Mihomo 内核已退出 ({status})"));
+                    exited_err = Some(format!("meow-rs 内核已退出 ({status})"));
                 }
                 Ok(None) => {
                     return (
@@ -185,7 +186,7 @@ impl CoreRunner {
                     );
                 }
                 Err(e) => {
-                    exited_err = Some(format!("查询 Mihomo 进程状态失败: {e}"));
+                    exited_err = Some(format!("查询 meow-rs 进程状态失败: {e}"));
                 }
             }
         }
@@ -208,41 +209,42 @@ impl CoreRunner {
         }
     }
 
-    fn resolve_mihomo_bin(&self, requested_bin: Option<String>) -> Result<PathBuf> {
+    fn resolve_core_bin(&self, requested_bin: Option<String>) -> Result<PathBuf> {
         if self.strict_trusted_bin {
-            let trusted = installed_service_mihomo_exe();
+            let trusted = installed_service_core_exe();
             if trusted.is_file() {
                 return Ok(trusted);
             }
             return Err(anyhow!(
-                "服务目录缺少受信任的 mihomo.exe ({})，请重新安装 TUN 增强服务",
+                "服务目录缺少受信任的 {} ({})，请重新安装 TUN 增强服务",
+                CORE_BIN_NAME,
                 trusted.display()
             ));
         }
 
         if let Some(req) = requested_bin {
             let p = PathBuf::from(&req);
-            let is_mihomo_name = p
+            let is_core_name = p
                 .file_name()
                 .and_then(|n| n.to_str())
-                .map(|n| n.eq_ignore_ascii_case("mihomo.exe"))
+                .map(|n| n.eq_ignore_ascii_case(CORE_BIN_NAME))
                 .unwrap_or(false);
-            if is_mihomo_name && p.is_file() {
+            if is_core_name && p.is_file() {
                 return Ok(p);
             }
         }
 
-        find_mihomo_bin().ok_or_else(|| anyhow!("未找到 mihomo.exe 内核文件"))
+        find_core_bin().ok_or_else(|| anyhow!("未找到 {CORE_BIN_NAME} 内核文件"))
     }
 }
 
-fn ensure_wintun_available(mihomo_bin: &Path, config_dir: &Path) {
+fn ensure_wintun_available(core_bin: &Path, config_dir: &Path) {
     let dst = config_dir.join("wintun.dll");
     if dst.is_file() {
         return;
     }
     let candidates = [
-        mihomo_bin.parent().map(|p| p.join("wintun.dll")),
+        core_bin.parent().map(|p| p.join("wintun.dll")),
         Some(installed_service_wintun_dll()),
         clashflow_common::find_wintun_dll(),
     ];

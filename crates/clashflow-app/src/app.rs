@@ -17,7 +17,7 @@ use clashflow_common::{
     ProxyNodeInfo, ServiceInstallStatus, Subscription, SubscriptionType, TrafficStats,
     format_speed,
 };
-use clashflow_core::api::MihomoApi;
+use clashflow_core::api::CoreApi;
 use clashflow_core::autostart::{is_autostart_enabled, set_autostart};
 use clashflow_core::core_manager::CoreManager;
 use clashflow_core::memory::collect_memory_snapshot;
@@ -303,7 +303,7 @@ impl ClashFlowApp {
             current_page: initial_page,
             core_starting: true,
             core_mode: CoreRunMode::Stopped,
-            core_version: "Meta v1.19".to_string(),
+            core_version: "meow v0.34".to_string(),
             active_controller_port: initial_ctrl_port,
             core_error: None,
             service_status,
@@ -462,7 +462,7 @@ impl ClashFlowApp {
     fn start_auto_latency_tester(&self, cx: &mut Context<Self>) {
         let (tick_tx, mut tick_rx) = mpsc::unbounded_channel::<()>();
         self.rt.spawn(async move {
-            // Brief initial grace period for Mihomo core & proxies to initialize
+            // Brief initial grace period for meow-rs core & proxies to initialize
             tokio::time::sleep(Duration::from_secs(3)).await;
             let mut interval = tokio::time::interval(Duration::from_secs(3));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -635,9 +635,9 @@ impl ClashFlowApp {
         .detach();
     }
 
-    fn make_api(&self) -> anyhow::Result<MihomoApi> {
+    fn make_api(&self) -> anyhow::Result<CoreApi> {
         let s = self.store.settings();
-        MihomoApi::new(self.active_controller_port, s.controller_secret.clone())
+        CoreApi::new(self.active_controller_port, s.controller_secret.clone())
     }
 
     fn stop_telemetry_streams(&mut self) {
@@ -814,7 +814,7 @@ impl ClashFlowApp {
         })
         .detach();
 
-        // 4. Mihomo Core API Memory Stream
+        // 4. meow-rs Core API Memory Stream
         cx.spawn(async move |this, cx| {
             while let Some(inuse) = mem_rx.recv().await {
                 if this
@@ -867,7 +867,7 @@ impl ClashFlowApp {
                     Ok((mode, version, ctrl_port)) => {
                         this.core_mode = mode;
                         this.active_controller_port = ctrl_port;
-                        this.core_version = format!("Meta {version}");
+                        this.core_version = format!("meow {version}");
                         this.core_error = None;
                         this.start_telemetry_streams(cx);
                         this.refresh_proxies(cx);
@@ -1508,8 +1508,12 @@ impl ClashFlowApp {
         if next && !self.service_status.is_running() && !is_current_process_elevated() {
             self.show_service_modal = true;
             self.service_modal_msg = Some(
-                "尚未启用 TUN 增强服务插件。安装一次后，开启/关闭 TUN 虚拟网卡将永久免管理员权限！"
-                    .to_string(),
+                if matches!(self.service_status, ServiceInstallStatus::Outdated { .. }) {
+                    "检测到旧版 TUN 增强服务（非 meow-rs 内核），请点击下方「一键升级为 meow-rs 服务」完成更新！"
+                } else {
+                    "尚未启用 TUN 增强服务插件。安装一次后，开启/关闭 TUN 虚拟网卡将永久免管理员权限！"
+                }
+                .to_string(),
             );
             cx.notify();
             return;
@@ -1564,7 +1568,7 @@ impl ClashFlowApp {
                     if let Some((mode, version, ctrl_port)) = restarted {
                         this.core_mode = mode;
                         this.active_controller_port = ctrl_port;
-                        this.core_version = format!("Meta {version}");
+                        this.core_version = format!("meow {version}");
                         this.start_telemetry_streams(cx);
                         this.refresh_proxies(cx);
                     }
@@ -2694,6 +2698,7 @@ impl ClashFlowApp {
 
         let (service_badge_bg, service_badge_text) = match &self.service_status {
             ServiceInstallStatus::Running { .. } => (color(MINT), "免提权服务 ✓"),
+            ServiceInstallStatus::Outdated { .. } => (color(PEACH), "需升级插件"),
             ServiceInstallStatus::Stopped => (color(PEACH), "服务已停止"),
             ServiceInstallStatus::NotInstalled => (color(PAPER), "安装插件"),
             ServiceInstallStatus::Error(_) => (color(CORAL_ERR), "服务异常"),
@@ -2707,6 +2712,8 @@ impl ClashFlowApp {
             }
         } else if self.service_status.is_running() {
             "免提权服务就绪 · 点击接管全局流量"
+        } else if matches!(self.service_status, ServiceInstallStatus::Outdated { .. }) {
+            "旧版服务需升级 · 点击更新至 meow-rs"
         } else {
             "插件未安装 · 点击安装免提权服务"
         };
@@ -4069,6 +4076,10 @@ impl ClashFlowApp {
                 ),
                 color(MINT),
             ),
+            ServiceInstallStatus::Outdated { version } => (
+                format!("旧版服务 (v{version}) · 需升级为 meow-rs 内核服务"),
+                color(PEACH),
+            ),
             ServiceInstallStatus::Stopped => ("已安装但未运行".to_string(), color(BUTTER)),
             ServiceInstallStatus::NotInstalled => ("未安装".to_string(), color(PEACH)),
             ServiceInstallStatus::Error(e) => (format!("异常: {e}"), color(CORAL_ERR)),
@@ -4082,6 +4093,8 @@ impl ClashFlowApp {
 
         let is_installed = self.service_status.is_installed();
         let is_running = self.service_status.is_running();
+        let is_outdated = matches!(self.service_status, ServiceInstallStatus::Outdated { .. });
+        let is_stopped = matches!(self.service_status, ServiceInstallStatus::Stopped);
 
         div()
             .id("service-modal-overlay")
@@ -4175,7 +4188,7 @@ impl ClashFlowApp {
                             .text_size(px(13.))
                             .line_height(px(20.))
                             .text_color(color(INK_MUTED))
-                            .child("安装 Windows 系统服务插件 (ClashFlowService) 后，Mihomo 内核与 Wintun 驱动将由高权限系统服务在后台安全托管。仅安装时需一次 UAC 授权，此后每次启停 TUN 虚拟网卡都不再需要管理员权限。"),
+                            .child("安装 Windows 系统服务插件 (ClashFlowService) 后，meow-rs 内核与 Wintun 驱动将由高权限系统服务在后台安全托管。仅安装时需一次 UAC 授权，此后每次启停 TUN 虚拟网卡都不再需要管理员权限。"),
                     )
                     .child(
                         div()
@@ -4295,7 +4308,7 @@ impl ClashFlowApp {
                                     }))
                                     .child("刷新状态"),
                             )
-                            .when(is_installed && !is_running, |d| {
+                            .when(is_stopped, |d| {
                                 d.child(
                                     div()
                                         .id("btn-svc-start")
@@ -4356,6 +4369,8 @@ impl ClashFlowApp {
                                     }))
                                     .child(if self.service_action_busy {
                                         "处理中..."
+                                    } else if is_outdated {
+                                        "一键升级为 meow-rs 服务"
                                     } else if is_running {
                                         "重新安装 / 更新核心"
                                     } else {

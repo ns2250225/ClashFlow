@@ -6,16 +6,16 @@ pub const SERVICE_NAME: &str = "ClashFlowService";
 pub const LEGACY_SERVICE_NAME: &str = "MihomoFlowService";
 pub const SERVICE_DISPLAY_NAME: &str = "ClashFlow TUN Enhancement Service";
 pub const SERVICE_DESCRIPTION: &str =
-    "为 ClashFlow 提供免管理员权限的 TUN 虚拟网卡核心托管服务。";
+    "为 ClashFlow 提供免管理员权限的 TUN 虚拟网卡核心托管服务 (meow-rs)。";
 pub const PIPE_NAME: &str = r"\\.\pipe\clashflow-service";
-pub const PROTOCOL_VERSION: &str = "0.1.0";
+pub const PROTOCOL_VERSION: &str = "0.2.0-meow";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum ServiceRequest {
     Ping,
     StartCore {
-        /// Optional override in console dev mode; Windows Service mode always uses trusted installed mihomo.exe
+        /// Optional override in console dev mode; Windows Service mode always uses trusted installed meow.exe
         bin_path: Option<String>,
         config_dir: String,
         config_file: String,

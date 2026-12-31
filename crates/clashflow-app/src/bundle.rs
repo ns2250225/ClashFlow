@@ -1,7 +1,7 @@
 use anyhow::Result;
 use std::path::Path;
 
-/// Extract embedded compressed runtime components (`mihomo.exe`, `wintun.dll`, `clashflow-service.exe`)
+/// Extract embedded compressed runtime components (`meow.exe`, `wintun.dll`, `clashflow-service.exe`)
 /// into `%APPDATA%\ClashFlow\core\` on first launch when compiled as a single standalone `.exe`.
 #[cfg(feature = "embed-bundle")]
 pub fn ensure_extracted_bundle(core_dir: &Path) -> Result<()> {
@@ -10,7 +10,7 @@ pub fn ensure_extracted_bundle(core_dir: &Path) -> Result<()> {
     use std::io::Read;
 
     const BUNDLE_SHA: &str = include_str!("../../../target/bundle/bundle.sha");
-    const MIHOMO_GZ: &[u8] = include_bytes!("../../../target/bundle/mihomo.exe.gz");
+    const CORE_GZ: &[u8] = include_bytes!("../../../target/bundle/meow.exe.gz");
     const WINTUN_GZ: &[u8] = include_bytes!("../../../target/bundle/wintun.dll.gz");
     const SERVICE_GZ: &[u8] = include_bytes!("../../../target/bundle/clashflow-service.exe.gz");
 
@@ -18,19 +18,20 @@ pub fn ensure_extracted_bundle(core_dir: &Path) -> Result<()> {
         .with_context(|| format!("创建内核缓存目录失败: {}", core_dir.display()))?;
 
     let stamp_path = core_dir.join(".bundle_sha");
-    let mihomo_path = core_dir.join(clashflow_common::MIHOMO_BIN_NAME);
+    let core_path = core_dir.join(clashflow_common::CORE_BIN_NAME);
     let wintun_path = core_dir.join(clashflow_common::WINTUN_DLL_NAME);
     let service_path = core_dir.join(clashflow_common::SERVICE_BIN_NAME);
 
     let expected_sha = BUNDLE_SHA.trim();
     let already_ok = stamp_path.is_file()
-        && mihomo_path.is_file()
+        && core_path.is_file()
         && wintun_path.is_file()
         && service_path.is_file()
         && std::fs::read_to_string(&stamp_path)
             .map(|s| s.trim() == expected_sha)
             .unwrap_or(false);
 
+    let _ = std::fs::remove_file(core_dir.join("mihomo.exe"));
     if already_ok {
         return Ok(());
     }
@@ -49,9 +50,10 @@ pub fn ensure_extracted_bundle(core_dir: &Path) -> Result<()> {
         Ok(())
     };
 
-    extract(MIHOMO_GZ, &mihomo_path).context("解压内置 mihomo.exe 失败")?;
+    extract(CORE_GZ, &core_path).context("解压内置 meow.exe 失败")?;
     extract(WINTUN_GZ, &wintun_path).context("解压内置 wintun.dll 失败")?;
     extract(SERVICE_GZ, &service_path).context("解压内置 clashflow-service.exe 失败")?;
+    let _ = std::fs::remove_file(core_dir.join("mihomo.exe"));
     std::fs::write(&stamp_path, expected_sha)?;
     Ok(())
 }

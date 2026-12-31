@@ -193,7 +193,7 @@ impl ClashFlowApp {
                     cx,
                 ))
             })
-            // Panel 2: Mihomo Core Logs
+            // Panel 2: meow-rs Core Logs
             .when(show_logs, |d| {
                 d.child(self.render_core_logs_panel(&query, cx))
             })
@@ -459,7 +459,7 @@ impl ClashFlowApp {
                         div()
                             .text_size(px(12.))
                             .text_color(color(INK_MUTED))
-                            .child("数据来自 Mihomo /connections 实时流"),
+                            .child("数据来自 meow-rs /connections 实时流"),
                     ),
             )
             // Table Header
@@ -656,7 +656,7 @@ impl ClashFlowApp {
                                     .text_size(px(16.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(color(INK))
-                                    .child("Mihomo 内核运行日志"),
+                                    .child("meow-rs 内核运行日志"),
                             )
                             .child(
                                 div()

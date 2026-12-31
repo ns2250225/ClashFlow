@@ -8,9 +8,9 @@ try {
         & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "generate-icon.ps1")
     }
 
-    # 2. Ensure Mihomo core and Wintun driver exist
-    if (-not (Test-Path "resources\mihomo.exe") -or -not (Test-Path "resources\wintun.dll")) {
-        Write-Host "[1/4] Downloading Mihomo core and Wintun driver..." -ForegroundColor Cyan
+    # 2. Ensure meow-rs core and Wintun driver exist
+    if (-not (Test-Path "resources\meow.exe") -or -not (Test-Path "resources\wintun.dll")) {
+        Write-Host "[1/4] Downloading meow-rs core and Wintun driver..." -ForegroundColor Cyan
         & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "download-core.ps1")
     }
 
@@ -20,7 +20,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Failed to build clashflow-service" }
 
     # 4. Gzip-compress runtime components for embedding into single standalone exe
-    Write-Host "[3/4] Compressing runtime bundle (mihomo.exe + wintun.dll + service)..." -ForegroundColor Cyan
+    Write-Host "[3/4] Compressing runtime bundle (meow.exe + wintun.dll + service)..." -ForegroundColor Cyan
     $BundleDir = Join-Path $RepoRoot "target\bundle"
     New-Item -ItemType Directory -Force -Path $BundleDir | Out-Null
 
@@ -37,12 +37,12 @@ try {
         } finally { $inStream.Dispose() }
     }
 
-    Compress-Gzip "resources\mihomo.exe" (Join-Path $BundleDir "mihomo.exe.gz")
+    Compress-Gzip "resources\meow.exe" (Join-Path $BundleDir "meow.exe.gz")
     Compress-Gzip "resources\wintun.dll" (Join-Path $BundleDir "wintun.dll.gz")
     Compress-Gzip "target\release\clashflow-service.exe" (Join-Path $BundleDir "clashflow-service.exe.gz")
 
     $sha = @(
-        (Get-FileHash "resources\mihomo.exe" -Algorithm SHA256).Hash,
+        (Get-FileHash "resources\meow.exe" -Algorithm SHA256).Hash,
         (Get-FileHash "resources\wintun.dll" -Algorithm SHA256).Hash,
         (Get-FileHash "target\release\clashflow-service.exe" -Algorithm SHA256).Hash
     ) -join "-"

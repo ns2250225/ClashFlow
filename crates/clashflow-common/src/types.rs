@@ -173,6 +173,10 @@ pub enum ServiceInstallStatus {
     #[default]
     NotInstalled,
     Stopped,
+    /// Legacy service version (e.g. pre-meow-rs) is installed and needs one-click upgrade.
+    Outdated {
+        version: String,
+    },
     Running {
         version: String,
         service_pid: u32,
@@ -466,7 +470,7 @@ fn default_controller_secret() -> String {
 }
 
 fn default_tun_stack() -> String {
-    "mixed".to_string()
+    "lwip".to_string()
 }
 
 impl Default for AppSettings {

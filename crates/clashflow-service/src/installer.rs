@@ -1,8 +1,8 @@
 use anyhow::{Context, Result, anyhow};
 use clashflow_common::{
     LEGACY_SERVICE_NAME, SERVICE_DESCRIPTION, SERVICE_DISPLAY_NAME, SERVICE_NAME, ServiceRequest,
-    find_mihomo_bin, find_wintun_dll, installed_service_dir, installed_service_exe,
-    installed_service_mihomo_exe, installed_service_wintun_dll, send_pipe_request,
+    find_core_bin, find_wintun_dll, installed_service_core_exe, installed_service_dir,
+    installed_service_exe, installed_service_wintun_dll, send_pipe_request,
 };
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -19,7 +19,7 @@ use windows_service::{
 
 #[cfg(windows)]
 pub fn install_service(
-    mihomo_src: Option<PathBuf>,
+    core_src: Option<PathBuf>,
     wintun_src: Option<PathBuf>,
 ) -> Result<()> {
     let dst_dir = installed_service_dir();
@@ -43,23 +43,26 @@ pub fn install_service(
         })?;
     }
 
-    // Stage trusted mihomo.exe alongside the service binary so LocalSystem never executes untrusted paths
-    let mihomo_source = mihomo_src
+    // Stage trusted meow.exe alongside the service binary so LocalSystem never executes untrusted paths
+    let core_source = core_src
         .filter(|p| p.is_file())
-        .or_else(find_mihomo_bin)
-        .ok_or_else(|| anyhow!("未找到 mihomo.exe，请先确保 resources/mihomo.exe 存在"))?;
-    let target_mihomo = installed_service_mihomo_exe();
-    if !same_path(&mihomo_source, &target_mihomo) {
-        std::fs::copy(&mihomo_source, &target_mihomo).with_context(|| {
+        .or_else(find_core_bin)
+        .ok_or_else(|| anyhow!("未找到 meow.exe，请先确保 resources/meow.exe 存在"))?;
+    let target_core = installed_service_core_exe();
+    if !same_path(&core_source, &target_core) {
+        std::fs::copy(&core_source, &target_core).with_context(|| {
             format!(
-                "复制 Mihomo 内核 {} -> {} 失败",
-                mihomo_source.display(),
-                target_mihomo.display()
+                "复制 meow-rs 内核 {} -> {} 失败",
+                core_source.display(),
+                target_core.display()
             )
         })?;
     }
 
-    // Stage wintun.dll next to the trusted mihomo.exe
+    // Remove legacy Mihomo binary from service dir if upgrading from pre-meow-rs service
+    let _ = std::fs::remove_file(dst_dir.join("mihomo.exe"));
+
+    // Stage wintun.dll next to the trusted meow.exe
     if let Some(wintun_source) = wintun_src.filter(|p| p.is_file()).or_else(find_wintun_dll) {
         let target_wintun = installed_service_wintun_dll();
         if !same_path(&wintun_source, &target_wintun) {
@@ -125,7 +128,7 @@ pub fn install_service(
 
 #[cfg(windows)]
 pub fn uninstall_service() -> Result<()> {
-    // Ask the running service to stop mihomo.exe cleanly first
+    // Ask the running service to stop meow.exe cleanly first
     let _ = send_pipe_request(&ServiceRequest::StopCore);
 
     stop_and_delete_service(SERVICE_NAME)?;
@@ -133,7 +136,8 @@ pub fn uninstall_service() -> Result<()> {
 
     // Best-effort cleanup of staged files
     let dst_dir = installed_service_dir();
-    let _ = std::fs::remove_file(installed_service_mihomo_exe());
+    let _ = std::fs::remove_file(installed_service_core_exe());
+    let _ = std::fs::remove_file(dst_dir.join("mihomo.exe"));
     let _ = std::fs::remove_file(installed_service_wintun_dll());
     let _ = std::fs::remove_file(installed_service_exe());
     let _ = std::fs::remove_dir(dst_dir);

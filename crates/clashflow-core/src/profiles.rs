@@ -220,7 +220,7 @@ pub struct FetchedSubscription {
 pub async fn fetch_remote_subscription(url: &str) -> Result<FetchedSubscription> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
-        .user_agent("clash.meta/v1.19.36 ClashFlow/0.1.0")
+        .user_agent("clash.meta/v1.19 meow-rs/0.34.1 ClashFlow/0.1.0")
         .build()?;
 
     let resp = client

@@ -9,7 +9,7 @@ pub mod service_client;
 pub mod sysproxy;
 pub mod traffic_stats;
 
-pub use api::MihomoApi;
+pub use api::CoreApi;
 pub use core_manager::CoreManager;
 pub use profiles::ProfileStore;
 pub use traffic_stats::TrafficStatsStore;

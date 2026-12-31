@@ -6,7 +6,7 @@ fn main() {
     #[cfg(feature = "embed-bundle")]
     {
         println!("cargo:rerun-if-changed=../../target/bundle/bundle.sha");
-        println!("cargo:rerun-if-changed=../../target/bundle/mihomo.exe.gz");
+        println!("cargo:rerun-if-changed=../../target/bundle/meow.exe.gz");
         println!("cargo:rerun-if-changed=../../target/bundle/wintun.dll.gz");
         println!("cargo:rerun-if-changed=../../target/bundle/clashflow-service.exe.gz");
     }

@@ -228,12 +228,13 @@ impl ClashFlowApp {
             })
             .collect();
 
-        let tun_stacks = ["mixed", "system", "gvisor"];
+        let tun_stacks = ["lwip", "mixed", "system"];
+        let effective_stack = clashflow_core::config::normalize_meow_tun_stack(&settings.tun_stack);
         let stack_pills: Vec<_> = tun_stacks
             .iter()
             .enumerate()
             .map(|(i, &st)| {
-                let active = settings.tun_stack.eq_ignore_ascii_case(st);
+                let active = effective_stack.eq_ignore_ascii_case(st);
                 let s_str = st.to_string();
                 div()
                     .id(("tun-stack-pill", i))
@@ -327,7 +328,7 @@ impl ClashFlowApp {
                                                 div()
                                                     .text_size(px(12.))
                                                     .text_color(color(INK_MUTED))
-                                                    .child("每 2 秒自动采集客户端、Mihomo 内核及 TUN 服务进程内存"),
+                                                    .child("每 2 秒自动采集客户端、meow-rs 内核及 TUN 服务进程内存"),
                                             ),
                                     ),
                             )
@@ -361,7 +362,7 @@ impl ClashFlowApp {
                                 BERRY,
                             ))
                             .child(memory_process_card(
-                                "Mihomo 代理内核",
+                                "meow-rs 代理内核",
                                 mem.core_pid
                                     .map(|p| format!("PID {p}"))
                                     .unwrap_or_else(|| "内核 API 统计".to_string()),

@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::connect_async;
 
 #[derive(Debug, Clone)]
-pub struct MihomoApi {
+pub struct CoreApi {
     base_url: String,
     ws_base_url: String,
     secret: String,
@@ -119,7 +119,7 @@ struct MemoryMsg {
     inuse: u64,
 }
 
-impl MihomoApi {
+impl CoreApi {
     pub fn new(port: u16, secret: String) -> Result<Self> {
         let client = reqwest::Client::builder()
             .no_proxy()
@@ -164,16 +164,23 @@ impl MihomoApi {
     }
 
     pub async fn patch_tun(&self, enable: bool, stack: &str) -> Result<()> {
-        let body = serde_json::json!({
-            "tun": {
-                "enable": enable,
-                "stack": stack,
-                "auto-route": true,
-                "auto-detect-interface": true,
-                "strict-route": true,
-                "dns-hijack": ["any:53", "tcp://any:53"],
-            }
-        });
+        let normalized_stack = crate::config::normalize_meow_tun_stack(stack);
+        let body = if enable {
+            serde_json::json!({
+                "tun": {
+                    "enable": true,
+                    "stack": normalized_stack,
+                    "auto-route": true,
+                    "dns-hijack": ["any:53", "tcp://any:53"],
+                }
+            })
+        } else {
+            serde_json::json!({
+                "tun": {
+                    "enable": false,
+                }
+            })
+        };
         let resp = self
             .client
             .patch(format!("{}/configs", self.base_url))
@@ -203,7 +210,7 @@ impl MihomoApi {
         if !resp.status().is_success() {
             let status = resp.status();
             let text = resp.text().await.unwrap_or_default();
-            return Err(anyhow!("重载 Mihomo 配置失败 ({status}): {text}"));
+            return Err(anyhow!("重载 meow-rs 内核配置失败 ({status}): {text}"));
         }
         Ok(())
     }
@@ -215,7 +222,7 @@ impl MihomoApi {
             .header("Authorization", self.auth_header())
             .send()
             .await
-            .context("获取 Mihomo 节点列表失败")?
+            .context("获取 meow-rs 节点列表失败")?
             .error_for_status()?
             .json()
             .await?;
@@ -632,12 +639,21 @@ fn normalize_protocol(raw: &str) -> String {
         "tuic" => "TUIC".to_string(),
         "wireguard" => "WireGuard".to_string(),
         "anytls" => "AnyTLS".to_string(),
+        "masque" => "MASQUE".to_string(),
+        "trusttunnel" => "TrustTunnel".to_string(),
+        "snell" => "Snell".to_string(),
+        "http" => "HTTP".to_string(),
+        "socks5" => "SOCKS5".to_string(),
+        "ssh" => "SSH".to_string(),
         "direct" => "DIRECT".to_string(),
         "reject" | "rejectdrop" => "REJECT".to_string(),
+        "pass" | "passrule" => "PASS".to_string(),
+        "compatible" => "COMPATIBLE".to_string(),
         "selector" => "策略组".to_string(),
         "urltest" => "自动测速".to_string(),
         "fallback" => "故障转移".to_string(),
         "loadbalance" => "负载均衡".to_string(),
+        "relay" => "链式代理".to_string(),
         _ => raw.to_string(),
     }
 }

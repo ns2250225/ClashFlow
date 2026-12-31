@@ -1,4 +1,4 @@
-use crate::api::MihomoApi;
+use crate::api::CoreApi;
 use crate::config::build_runtime_config;
 use crate::service_client::{
     is_current_process_elevated, query_service_status, service_start_core, service_stop_core,
@@ -6,9 +6,11 @@ use crate::service_client::{
 use anyhow::{Context, Result, anyhow};
 use clashflow_common::{
     AppPaths, AppSettings, CoreRunMode, ServiceInstallStatus, ensure_wintun_in_dir,
-    find_mihomo_bin,
+    find_core_bin,
 };
 use std::fs::OpenOptions;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -43,6 +45,9 @@ impl Drop for SidecarProcess {
 struct ManagerInner {
     mode: CoreRunMode,
     sidecar: Option<SidecarProcess>,
+    controller_port: u16,
+    controller_secret: String,
+    tun_enabled: bool,
 }
 
 pub struct CoreManager {
@@ -57,6 +62,9 @@ impl CoreManager {
             inner: Mutex::new(ManagerInner {
                 mode: CoreRunMode::Stopped,
                 sidecar: None,
+                controller_port: 19090,
+                controller_secret: String::new(),
+                tun_enabled: false,
             }),
         }
     }
@@ -75,7 +83,7 @@ impl CoreManager {
             .and_then(|g| g.sidecar.as_ref().map(|s| s.child.id()))
     }
 
-    /// Generate runtime.yaml and start Mihomo core via Service Mode (if TUN enhancement plugin is running)
+    /// Generate runtime.yaml and start meow-rs core via Service Mode (if TUN enhancement plugin is running)
     /// or Sidecar Mode (user-space process). Automatically picks a free local controller port if occupied.
     pub async fn start_or_restart(
         &self,
@@ -101,13 +109,13 @@ impl CoreManager {
             ));
         }
 
-        // Stop any running core before switching mode or restarting
+        // Stop any running core cleanly (tearing down TUN DNS before killing process)
         self.stop();
 
         let mode = if use_service {
-            let mihomo_bin = find_mihomo_bin().map(|p| p.to_string_lossy().to_string());
+            let core_bin = find_core_bin().map(|p| p.to_string_lossy().to_string());
             service_start_core(
-                mihomo_bin,
+                core_bin,
                 &self.paths.runtime_dir,
                 &runtime_file,
                 &self.paths.core_log_file(),
@@ -121,8 +129,14 @@ impl CoreManager {
             CoreRunMode::Sidecar
         };
 
-        // Wait until Mihomo REST controller responds with version
-        let api = MihomoApi::new(effective.controller_port, effective.controller_secret.clone())?;
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.controller_port = effective.controller_port;
+            guard.controller_secret = effective.controller_secret.clone();
+            guard.tun_enabled = effective.tun_mode;
+        }
+
+        // Wait until meow-rs REST controller responds with version
+        let api = CoreApi::new(effective.controller_port, effective.controller_secret.clone())?;
         let version = wait_for_controller(&api, Duration::from_secs(6)).await?;
         Ok((mode, version, effective.controller_port))
     }
@@ -138,11 +152,41 @@ impl CoreManager {
         std::fs::write(&runtime_file, runtime_yaml)?;
         let _ = ensure_wintun_in_dir(&self.paths.runtime_dir);
 
-        let api = MihomoApi::new(settings.controller_port, settings.controller_secret.clone())?;
-        api.reload_config(&runtime_file).await
+        let api = CoreApi::new(settings.controller_port, settings.controller_secret.clone())?;
+        api.reload_config(&runtime_file).await?;
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.controller_port = settings.controller_port;
+            guard.controller_secret = settings.controller_secret.clone();
+            guard.tun_enabled = settings.tun_mode;
+        }
+        Ok(())
+    }
+
+    pub fn set_tun_active(&self, enabled: bool) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.tun_enabled = enabled;
+        }
     }
 
     pub fn stop(&self) {
+        let (prev_mode, ctrl_port, ctrl_secret, tun_was_on) = {
+            let Ok(guard) = self.inner.lock() else {
+                return;
+            };
+            (
+                guard.mode,
+                guard.controller_port,
+                guard.controller_secret.clone(),
+                guard.tun_enabled,
+            )
+        };
+
+        // Gracefully turn off TUN via REST API BEFORE terminating meow.exe so Windows physical NIC DNS
+        // and Wintun routes are restored cleanly instead of being orphaned by TerminateProcess.
+        if prev_mode != CoreRunMode::Stopped && tun_was_on && ctrl_port > 0 {
+            graceful_disable_tun_sync(ctrl_port, &ctrl_secret);
+        }
+
         let prev_mode = {
             let Ok(mut guard) = self.inner.lock() else {
                 return;
@@ -150,6 +194,7 @@ impl CoreManager {
             let prev = guard.mode;
             guard.sidecar.take();
             guard.mode = CoreRunMode::Stopped;
+            guard.tun_enabled = false;
             prev
         };
 
@@ -159,8 +204,8 @@ impl CoreManager {
     }
 
     fn start_sidecar(&self, runtime_file: &std::path::Path) -> Result<()> {
-        let mihomo_bin = find_mihomo_bin().ok_or_else(|| {
-            anyhow!("未找到 mihomo.exe，请运行 scripts/download-core.ps1 或将其放入 resources 目录")
+        let core_bin = find_core_bin().ok_or_else(|| {
+            anyhow!("未找到 meow.exe，请运行 scripts/download-core.ps1 或将其放入 resources 目录")
         })?;
 
         let log_path = self.paths.core_log_file();
@@ -171,7 +216,7 @@ impl CoreManager {
             .open(&log_path)?;
         let stderr_file = stdout_file.try_clone()?;
 
-        let mut cmd = Command::new(&mihomo_bin);
+        let mut cmd = Command::new(&core_bin);
         cmd.arg("-d")
             .arg(&self.paths.runtime_dir)
             .arg("-f")
@@ -186,7 +231,7 @@ impl CoreManager {
 
         let mut child = cmd
             .spawn()
-            .with_context(|| format!("启动 Mihomo 内核失败: {}", mihomo_bin.display()))?;
+            .with_context(|| format!("启动 meow-rs 内核失败: {}", core_bin.display()))?;
 
         #[cfg(windows)]
         let job_handle = attach_kill_on_close_job(&child).unwrap_or(0);
@@ -201,7 +246,7 @@ impl CoreManager {
             }
             let log_text = std::fs::read_to_string(&log_path).unwrap_or_default();
             return Err(anyhow!(
-                "Mihomo 启动失败并退出 ({exit_status}): {}",
+                "meow-rs 内核启动失败并退出 ({exit_status}): {}",
                 log_text.trim()
             ));
         }
@@ -223,7 +268,26 @@ impl Drop for CoreManager {
     }
 }
 
-async fn wait_for_controller(api: &MihomoApi, timeout: Duration) -> Result<String> {
+fn graceful_disable_tun_sync(port: u16, secret: &str) {
+    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else {
+        return;
+    };
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(800)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(2500)));
+
+    let body = r#"{"tun":{"enable":false}}"#;
+    let req = format!(
+        "PATCH /configs HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {secret}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    if stream.write_all(req.as_bytes()).is_ok() {
+        let mut buf = [0u8; 256];
+        let _ = stream.read(&mut buf);
+    }
+}
+
+async fn wait_for_controller(api: &CoreApi, timeout: Duration) -> Result<String> {
     let deadline = Instant::now() + timeout;
     let mut last_err = None;
     while Instant::now() < deadline {
@@ -236,7 +300,7 @@ async fn wait_for_controller(api: &MihomoApi, timeout: Duration) -> Result<Strin
         }
     }
     Err(anyhow!(
-        "等待 Mihomo 控制接口就绪超时: {}",
+        "等待 meow-rs 控制接口就绪超时: {}",
         last_err
             .map(|e| e.to_string())
             .unwrap_or_else(|| "未知错误".to_string())

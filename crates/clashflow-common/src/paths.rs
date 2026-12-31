@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 pub const APP_DIR_NAME: &str = "ClashFlow";
 pub const LEGACY_APP_DIR_NAME: &str = "MihomoFlow";
-pub const MIHOMO_BIN_NAME: &str = "mihomo.exe";
+pub const CORE_BIN_NAME: &str = "meow.exe";
 pub const WINTUN_DLL_NAME: &str = "wintun.dll";
 pub const SERVICE_BIN_NAME: &str = "clashflow-service.exe";
 
@@ -55,7 +55,7 @@ impl AppPaths {
     }
 
     pub fn core_log_file(&self) -> PathBuf {
-        self.logs_dir.join("mihomo.log")
+        self.logs_dir.join("meow.log")
     }
 
     pub fn core_dir(&self) -> PathBuf {
@@ -82,8 +82,8 @@ pub fn installed_service_exe() -> PathBuf {
     installed_service_dir().join(SERVICE_BIN_NAME)
 }
 
-pub fn installed_service_mihomo_exe() -> PathBuf {
-    installed_service_dir().join(MIHOMO_BIN_NAME)
+pub fn installed_service_core_exe() -> PathBuf {
+    installed_service_dir().join(CORE_BIN_NAME)
 }
 
 pub fn installed_service_wintun_dll() -> PathBuf {
@@ -122,9 +122,9 @@ fn candidate_resource_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-pub fn find_mihomo_bin() -> Option<PathBuf> {
+pub fn find_core_bin() -> Option<PathBuf> {
     for dir in candidate_resource_dirs() {
-        let p = dir.join(MIHOMO_BIN_NAME);
+        let p = dir.join(CORE_BIN_NAME);
         if p.is_file() {
             return Some(p);
         }
