@@ -1,0 +1,591 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mihomo Flow — 可爱新野兽风</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'cream': '#FFFDF5',
+            'cream-warm': '#FFF5DB',
+            'paper': '#FFFFFF',
+            'ink': '#1A1A1A',
+            'ink-muted': '#4A4A4A',
+            'berry': '#FF8FAB',
+            'berry-deep': '#FB6F92',
+            'butter': '#FFD166',
+            'mint': '#80ED99',
+            'lavender': '#BDB2FF',
+            'peach': '#FFCAD4',
+            'sky': '#A0C4FF',
+            'coral-err': '#FFADAD',
+          },
+          fontFamily: {
+            'display': ['"Space Grotesk"', '"Noto Sans SC"', 'sans-serif'],
+            'body': ['"Space Grotesk"', '"Noto Sans SC"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          boxShadow: {
+            'brutal': '4px 4px 0px #1A1A1A',
+            'brutal-sm': '2px 2px 0px #1A1A1A',
+            'brutal-lg': '6px 6px 0px #1A1A1A',
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@500;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    body {
+      font-family: "Space Grotesk", "Noto Sans SC", sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-cream text-ink font-body min-h-[1024px] antialiased" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <div class="min-h-[1024px] max-w-7xl mx-auto px-6 py-6 flex flex-col gap-7" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Floating Neo-Brutalist Pill Command Dock (No Sidebar) -->
+    <header class="flex flex-wrap items-center justify-between gap-4 px-6 py-3 rounded-full bg-paper border-2 border-ink shadow-brutal">
+      <!-- Brand + Cute Status Pill -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-berry border-2 border-ink shadow-brutal-sm flex items-center justify-center text-ink">
+          <span class="material-symbols-outlined text-xl" aria-hidden="true">hub</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="font-display text-lg font-bold tracking-tight text-ink">Mihomo Flow</span>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-mint border-2 border-ink font-mono text-xs font-bold text-ink">
+            <span class="inline-block w-2 h-2 rounded-full bg-ink"></span>
+            Meta v1.19
+          </span>
+        </div>
+      </div>
+
+      <!-- Segmented Routing Mode Pill -->
+      <div role="tablist" aria-label="代理模式" class="inline-flex items-center p-1 rounded-full bg-cream-warm border-2 border-ink gap-1">
+        <button role="tab" id="mode-rule" aria-selected="true" tabindex="0" onclick="setProxyMode(&#39;rule&#39;)" class="mode-tab px-4 py-1.5 rounded-full bg-butter border-2 border-ink text-ink font-bold text-sm shadow-brutal-sm transition-transform duration-150">
+          规则分流
+        </button>
+        <button role="tab" id="mode-global" aria-selected="false" tabindex="-1" onclick="setProxyMode(&#39;global&#39;)" class="mode-tab px-4 py-1.5 rounded-full border-2 border-transparent text-ink-muted hover:text-ink font-bold text-sm transition-colors duration-150">
+          全局代理
+        </button>
+        <button role="tab" id="mode-direct" aria-selected="false" tabindex="-1" onclick="setProxyMode(&#39;direct&#39;)" class="mode-tab px-4 py-1.5 rounded-full border-2 border-transparent text-ink-muted hover:text-ink font-bold text-sm transition-colors duration-150">
+          直接连接
+        </button>
+      </div>
+
+      <!-- Live Speed & Port Capsule -->
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 px-4 py-1.5 rounded-full bg-lavender/40 border-2 border-ink">
+          <div class="flex items-center gap-1">
+            <span class="material-symbols-outlined text-base text-ink" aria-hidden="true">arrow_upward</span>
+            <span class="font-mono text-xs font-bold text-ink tabular-nums">1.8 MB/s</span>
+          </div>
+          <div class="w-0.5 h-3.5 bg-ink"></div>
+          <div class="flex items-center gap-1">
+            <span class="material-symbols-outlined text-base text-ink" aria-hidden="true">arrow_downward</span>
+            <span class="font-mono text-xs font-bold text-ink tabular-nums">14.6 MB/s</span>
+          </div>
+        </div>
+        <button type="button" onclick="copyProxyCmd()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-sky border-2 border-ink shadow-brutal-sm hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform duration-150 font-mono text-xs font-bold text-ink tabular-nums">
+          <span class="material-symbols-outlined text-base" aria-hidden="true">terminal</span>
+          <span id="copy-cmd-text">:7890</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Asymmetric Neo-Brutalist Hero Row -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch" aria-label="核心状态与开关">
+
+      <!-- Left: Strawberry Pink Hero Capsule -->
+      <article class="lg:col-span-7 relative overflow-hidden rounded-3xl bg-berry border-2 border-ink shadow-brutal-lg p-7 flex flex-col justify-between gap-6">
+        <!-- Cute Playful Geometric Sparkles -->
+        <svg class="absolute right-4 bottom-2 w-48 h-36 opacity-20 pointer-events-none text-ink" viewBox="0 0 200 150" fill="none" aria-hidden="true">
+          <circle cx="150" cy="100" r="38" stroke="currentColor" stroke-width="8"></circle>
+          <path d="M50 120 Q95 60 140 110" stroke="currentColor" stroke-width="8" stroke-linecap="round"></path>
+          <circle cx="70" cy="40" r="10" fill="currentColor"></circle>
+        </svg>
+
+        <div class="relative z-10 flex items-start justify-between gap-4">
+          <div class="flex flex-col gap-1">
+            <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-paper border-2 border-ink text-xs font-bold text-ink w-fit">
+              <span class="material-symbols-outlined text-sm" aria-hidden="true">bolt</span>
+              当前出站线路
+            </span>
+            <h1 id="active-node-name" class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-ink mt-1">HK 香港 BGP 01</h1>
+          </div>
+          <span id="active-node-latency" class="inline-flex items-center px-4 py-1.5 rounded-full bg-mint border-2 border-ink shadow-brutal-sm font-mono text-sm font-bold text-ink tabular-nums shrink-0">
+            18 ms
+          </span>
+        </div>
+
+        <div class="relative z-10 flex flex-wrap items-center justify-between gap-4 pt-2">
+          <div class="flex flex-wrap items-center gap-3">
+            <span id="active-node-proto" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-paper/90 border-2 border-ink font-mono text-xs font-bold text-ink">
+              VLESS · Reality
+            </span>
+            <span id="active-mode-label" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-paper/90 border-2 border-ink text-xs font-bold text-ink">
+              规则分流 · 42 个活跃连接
+            </span>
+          </div>
+
+          <button type="button" onclick="runLatencyTest()" class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-butter border-2 border-ink shadow-brutal-sm hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform duration-150 font-bold text-sm text-ink">
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">speed</span>
+            <span id="test-btn-label">一键测速</span>
+          </button>
+        </div>
+      </article>
+
+      <!-- Right: Two Cute Neo-Brutalist Switch Cards -->
+      <div class="lg:col-span-5 grid grid-cols-1 gap-5">
+        <!-- System Proxy Switch Card -->
+        <div onclick="toggleSwitch(&#39;sysProxy&#39;)" class="rounded-3xl bg-lavender border-2 border-ink shadow-brutal p-6 flex items-center justify-between gap-4 cursor-pointer hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform duration-150">
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-paper border-2 border-ink shadow-brutal-sm text-ink flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-2xl" aria-hidden="true">language</span>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <span class="font-display text-lg font-bold text-ink">系统代理</span>
+              <span id="sys-proxy-desc" class="text-xs font-medium text-ink">已接管系统 HTTP / SOCKS5</span>
+            </div>
+          </div>
+          <button id="btn-sys-proxy" type="button" role="switch" aria-checked="true" aria-label="系统代理" onclick="event.stopPropagation(); toggleSwitch(&#39;sysProxy&#39;)" class="relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full bg-mint border-2 border-ink transition-colors duration-150">
+            <span id="knob-sys-proxy" class="pointer-events-none inline-block h-5 w-5 translate-x-7 rounded-full bg-ink transition-transform duration-150"></span>
+          </button>
+        </div>
+
+        <!-- TUN Mode Switch Card -->
+        <div onclick="toggleSwitch(&#39;tunMode&#39;)" class="rounded-3xl bg-butter border-2 border-ink shadow-brutal p-6 flex items-center justify-between gap-4 cursor-pointer hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform duration-150">
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-paper border-2 border-ink shadow-brutal-sm text-ink flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-2xl" aria-hidden="true">lan</span>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <span class="font-display text-lg font-bold text-ink">TUN 虚拟网卡</span>
+              <span id="tun-mode-desc" class="text-xs font-medium text-ink">未开启 · 点击接管全局流量</span>
+            </div>
+          </div>
+          <button id="btn-tun-mode" type="button" role="switch" aria-checked="false" aria-label="TUN 模式" onclick="event.stopPropagation(); toggleSwitch(&#39;tunMode&#39;)" class="relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full bg-paper border-2 border-ink transition-colors duration-150">
+            <span id="knob-tun-mode" class="pointer-events-none inline-block h-5 w-5 translate-x-1 rounded-full bg-ink transition-transform duration-150"></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Horizontal Subscription Ribbon -->
+    <section class="flex flex-col gap-4" aria-label="订阅管理">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <h2 class="font-display text-xl font-bold text-ink">订阅配置</h2>
+          <span id="sub-count-badge" class="px-2.5 py-0.5 rounded-full bg-peach border-2 border-ink font-mono text-xs font-bold text-ink tabular-nums">3</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button type="button" onclick="refreshAllSubs()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-paper border-2 border-ink shadow-brutal-sm hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform duration-150 text-xs font-bold text-ink">
+            <span class="material-symbols-outlined text-base" aria-hidden="true">sync</span>
+            全部更新
+          </button>
+          <button type="button" onclick="openSubModal()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-berry border-2 border-ink shadow-brutal-sm hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform duration-150 text-xs font-bold text-ink">
+            <span class="material-symbols-outlined text-base" aria-hidden="true">add</span>
+            导入订阅
+          </button>
+        </div>
+      </div>
+
+      <div id="subscription-list" class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- Node Selector Section -->
+    <section class="flex flex-col gap-5" aria-label="策略组与节点">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <!-- Group Pills -->
+        <div id="group-tabs" role="tablist" aria-label="策略组" class="flex items-center gap-2.5 flex-wrap">
+          <!-- Rendered by JS -->
+        </div>
+
+        <!-- Search & Sort Pills -->
+        <div class="flex items-center gap-2.5">
+          <div class="relative">
+            <span class="material-symbols-outlined text-lg text-ink absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+            <input id="node-search" type="text" placeholder="搜索节点或协议..." oninput="renderNodes()" class="pl-10 pr-4 py-1.5 rounded-full bg-paper border-2 border-ink shadow-brutal-sm text-ink font-body text-sm font-medium placeholder:text-ink-muted focus:ring-0 focus:border-ink w-52 sm:w-60">
+          </div>
+          <button type="button" id="btn-sort-latency" onclick="toggleSortByLatency()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-paper border-2 border-ink shadow-brutal-sm hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform duration-150 text-sm font-bold text-ink">
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">sort</span>
+            按延迟
+          </button>
+        </div>
+      </div>
+
+      <!-- Node Grid -->
+      <div id="node-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Add Subscription Modal -->
+  <div id="sub-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-6" hidden>
+    <div class="w-full max-w-md rounded-3xl bg-cream border-2 border-ink shadow-brutal-lg p-7 flex flex-col gap-5" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="flex items-center justify-between">
+        <h2 id="modal-title" class="font-display text-xl font-bold text-ink">导入订阅配置</h2>
+        <button type="button" onclick="closeSubModal()" aria-label="关闭" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-peach border-2 border-ink text-ink hover:bg-berry">
+          <span class="material-symbols-outlined text-lg">close</span>
+        </button>
+      </div>
+
+      <form onsubmit="handleAddSub(event)" class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1.5">
+          <label for="sub-name-input" class="text-sm font-bold text-ink">配置名称</label>
+          <input id="sub-name-input" type="text" required placeholder="例如：FlowerCloud 专线" class="px-4 py-2 rounded-full bg-paper border-2 border-ink text-ink text-sm font-medium focus:ring-0 focus:border-ink">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="sub-url-input" class="text-sm font-bold text-ink">订阅链接 (URL)</label>
+          <input id="sub-url-input" type="url" required placeholder="https://sub.example.com/api/v1/client/subscribe?token=..." class="px-4 py-2 rounded-full bg-paper border-2 border-ink text-ink font-mono text-xs focus:ring-0 focus:border-ink">
+        </div>
+        <div class="flex items-center justify-end gap-3 pt-2">
+          <button type="button" onclick="closeSubModal()" class="px-5 py-2 rounded-full bg-paper border-2 border-ink shadow-brutal-sm text-sm font-bold text-ink">
+            取消
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-full bg-mint border-2 border-ink shadow-brutal-sm text-sm font-bold text-ink">
+            确认导入
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      proxyMode: 'rule',
+      sysProxy: true,
+      tunMode: false,
+      activeSubId: 'sub-1',
+      activeGroup: 'all',
+      activeNodeId: 'hk-01',
+      sortByLatency: false,
+      subscriptions: [
+        { id: 'sub-1', name: 'CloudSilk 全球专线', usedGb: 128.4, totalGb: 500, daysLeft: 24, updatedAt: '12 分钟前', type: 'remote' },
+        { id: 'sub-2', name: 'Nexitally 商务节点', usedGb: 42.1, totalGb: 200, daysLeft: 18, updatedAt: '3 小时前', type: 'remote' },
+        { id: 'sub-3', name: 'Homelab 自建配置', usedGb: 0, totalGb: 0, daysLeft: null, updatedAt: '本地 YAML', type: 'local' }
+      ],
+      groups: [
+        { id: 'all', name: '全部节点', icon: 'apps' },
+        { id: 'hk', name: '香港节点', icon: 'public' },
+        { id: 'jp', name: '日本节点', icon: 'public' },
+        { id: 'sg', name: '狮城节点', icon: 'public' },
+        { id: 'us', name: '美国节点', icon: 'public' }
+      ],
+      nodes: [
+        { id: 'hk-01', group: 'hk', code: 'HK', color: 'bg-berry', name: '香港 BGP 01', protocol: 'VLESS · Reality', latency: 18 },
+        { id: 'hk-02', group: 'hk', code: 'HK', color: 'bg-butter', name: '香港 IEPL 02', protocol: 'Trojan · TLS', latency: 22 },
+        { id: 'hk-03', group: 'hk', code: 'HK', color: 'bg-peach', name: '香港家宽 03', protocol: 'Hysteria2', latency: 31 },
+        { id: 'jp-01', group: 'jp', code: 'JP', color: 'bg-lavender', name: '东京 SoftBank 01', protocol: 'VLESS · Reality', latency: 48 },
+        { id: 'jp-02', group: 'jp', code: 'JP', color: 'bg-sky', name: '大阪 IIJ 02', protocol: 'Trojan · TLS', latency: 54 },
+        { id: 'jp-03', group: 'jp', code: 'JP', color: 'bg-mint', name: '东京优化 03', protocol: 'Shadowsocks', latency: 62 },
+        { id: 'sg-01', group: 'sg', code: 'SG', color: 'bg-butter', name: '新加坡 Azure 01', protocol: 'VLESS · Reality', latency: 41 },
+        { id: 'sg-02', group: 'sg', code: 'SG', color: 'bg-lavender', name: '新加坡直连 02', protocol: 'Hysteria2', latency: 136 },
+        { id: 'us-01', group: 'us', code: 'US', color: 'bg-sky', name: '洛杉矶 CN2 GIA', protocol: 'VLESS · Reality', latency: 148 }
+      ]
+    };
+
+    function setProxyMode(mode) {
+      state.proxyMode = mode;
+      const modeMap = {
+        rule: { id: 'mode-rule', label: '规则分流 · 42 个活跃连接' },
+        global: { id: 'mode-global', label: '全局代理 · 42 个活跃连接' },
+        direct: { id: 'mode-direct', label: '直接连接 · 42 个活跃连接' }
+      };
+      document.querySelectorAll('.mode-tab').forEach(btn => {
+        const isActive = btn.id === modeMap[mode].id;
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        btn.setAttribute('tabindex', isActive ? '0' : '-1');
+        btn.className = isActive
+          ? 'mode-tab px-4 py-1.5 rounded-full bg-butter border-2 border-ink text-ink font-bold text-sm shadow-brutal-sm transition-transform duration-150'
+          : 'mode-tab px-4 py-1.5 rounded-full border-2 border-transparent text-ink-muted hover:text-ink font-bold text-sm transition-colors duration-150';
+      });
+      document.getElementById('active-mode-label').textContent = modeMap[mode].label;
+    }
+
+    function toggleSwitch(key) {
+      state[key] = !state[key];
+      const isSys = key === 'sysProxy';
+      const btn = document.getElementById(isSys ? 'btn-sys-proxy' : 'btn-tun-mode');
+      const knob = document.getElementById(isSys ? 'knob-sys-proxy' : 'knob-tun-mode');
+      const active = state[key];
+
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      if (active) {
+        btn.className = 'relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full bg-mint border-2 border-ink transition-colors duration-150';
+        knob.className = 'pointer-events-none inline-block h-5 w-5 translate-x-7 rounded-full bg-ink transition-transform duration-150';
+      } else {
+        btn.className = 'relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full bg-paper border-2 border-ink transition-colors duration-150';
+        knob.className = 'pointer-events-none inline-block h-5 w-5 translate-x-1 rounded-full bg-ink transition-transform duration-150';
+      }
+
+      document.getElementById('sys-proxy-desc').textContent = state.sysProxy ? '已接管系统 HTTP / SOCKS5' : '未开启 · 仅本地端口监听';
+      document.getElementById('tun-mode-desc').textContent = state.tunMode ? '虚拟网卡已开启 · 全局接管' : '未开启 · 点击接管全局流量';
+    }
+
+    function renderSubscriptions() {
+      const container = document.getElementById('subscription-list');
+      document.getElementById('sub-count-badge').textContent = String(state.subscriptions.length);
+
+      container.innerHTML = state.subscriptions.map(sub => {
+        const isActive = sub.id === state.activeSubId;
+        const pct = sub.totalGb > 0 ? Math.min(100, Math.round((sub.usedGb / sub.totalGb) * 100)) : 0;
+        const quotaText = sub.totalGb > 0 ? `${sub.usedGb} / ${sub.totalGb} GB` : '本地 YAML · 无限制';
+        const cardStyle = isActive
+          ? 'bg-cream-warm shadow-brutal'
+          : 'bg-paper shadow-brutal-sm hover:-translate-x-0.5 hover:-translate-y-0.5';
+
+        return `
+          <article
+            onclick="selectSub('${sub.id}')"
+            class="p-5 rounded-3xl border-2 border-ink ${cardStyle} cursor-pointer transition-transform duration-150 flex flex-col gap-3"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex flex-col gap-0.5">
+                <h3 class="font-display text-base font-bold text-ink">${sub.name}</h3>
+                <span class="font-mono text-xs font-semibold text-ink-muted tabular-nums">${quotaText}</span>
+              </div>
+              ${isActive
+                ? `<span class="px-2.5 py-0.5 rounded-full bg-mint border-2 border-ink font-bold text-xs text-ink shrink-0">使用中</span>`
+                : `<span class="px-2.5 py-0.5 rounded-full bg-cream border-2 border-ink font-bold text-xs text-ink-muted shrink-0">备用</span>`
+              }
+            </div>
+            ${sub.totalGb > 0 ? `
+              <div class="w-full h-2.5 rounded-full bg-paper border-2 border-ink overflow-hidden">
+                <div class="h-full bg-berry" style="width: ${pct}%"></div>
+              </div>
+            ` : ''}
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <span class="text-xs font-medium text-ink-muted">${sub.daysLeft ? `剩余 ${sub.daysLeft} 天 · ` : ''}${sub.updatedAt}</span>
+              <button
+                type="button"
+                onclick="event.stopPropagation(); refreshSingleSub('${sub.id}')"
+                class="px-3 py-0.5 rounded-full bg-paper border-2 border-ink hover:bg-butter font-bold text-xs text-ink transition-colors duration-150"
+              >
+                ${sub.type === 'local' ? '重载' : '更新'}
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function selectSub(id) {
+      state.activeSubId = id;
+      renderSubscriptions();
+    }
+
+    function refreshSingleSub(id) {
+      const sub = state.subscriptions.find(s => s.id === id);
+      if (sub) {
+        sub.updatedAt = '刚刚更新';
+        renderSubscriptions();
+      }
+    }
+
+    function refreshAllSubs() {
+      state.subscriptions.forEach(s => {
+        if (s.type === 'remote') s.updatedAt = '刚刚更新';
+      });
+      renderSubscriptions();
+    }
+
+    function renderGroupTabs() {
+      const container = document.getElementById('group-tabs');
+      container.innerHTML = state.groups.map(g => {
+        const isActive = g.id === state.activeGroup;
+        const count = g.id === 'all' ? state.nodes.length : state.nodes.filter(n => n.group === g.id).length;
+        const cls = isActive
+          ? 'bg-sky border-2 border-ink shadow-brutal-sm text-ink'
+          : 'bg-paper border-2 border-ink shadow-brutal-sm text-ink-muted hover:text-ink';
+
+        return `
+          <button
+            role="tab"
+            aria-selected="${isActive ? 'true' : 'false'}"
+            onclick="selectGroup('${g.id}')"
+            class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full ${cls} font-bold text-sm transition-colors duration-150"
+          >
+            <span class="material-symbols-outlined text-base" aria-hidden="true">${g.icon}</span>
+            <span>${g.name}</span>
+            <span class="font-mono text-xs tabular-nums">${count}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectGroup(groupId) {
+      state.activeGroup = groupId;
+      renderGroupTabs();
+      renderNodes();
+    }
+
+    function getLatencyBadge(latency) {
+      if (latency === null) {
+        return `<span class="font-mono text-xs font-bold text-ink bg-coral-err border-2 border-ink px-2.5 py-0.5 rounded-full shrink-0">超时</span>`;
+      }
+      if (latency <= 80) {
+        return `<span class="font-mono text-xs font-bold text-ink bg-mint border-2 border-ink px-2.5 py-0.5 rounded-full tabular-nums shrink-0">${latency} ms</span>`;
+      }
+      return `<span class="font-mono text-xs font-bold text-ink bg-butter border-2 border-ink px-2.5 py-0.5 rounded-full tabular-nums shrink-0">${latency} ms</span>`;
+    }
+
+    function renderNodes() {
+      const query = (document.getElementById('node-search').value || '').trim().toLowerCase();
+      let list = state.nodes.filter(n => {
+        const matchGroup = state.activeGroup === 'all' || n.group === state.activeGroup;
+        const matchQuery = !query || n.name.toLowerCase().includes(query) || n.protocol.toLowerCase().includes(query) || n.code.toLowerCase().includes(query);
+        return matchGroup && matchQuery;
+      });
+
+      if (state.sortByLatency) {
+        list = [...list].sort((a, b) => {
+          if (a.latency === null) return 1;
+          if (b.latency === null) return -1;
+          return a.latency - b.latency;
+        });
+      }
+
+      const container = document.getElementById('node-grid');
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full py-10 flex flex-col items-center justify-center gap-2 text-ink-muted">
+            <span class="material-symbols-outlined text-3xl" aria-hidden="true">search_off</span>
+            <p class="text-sm font-bold">未找到匹配的代理节点</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(node => {
+        const isSelected = node.id === state.activeNodeId;
+        const cardCls = isSelected
+          ? 'bg-cream-warm shadow-brutal -translate-x-0.5 -translate-y-0.5'
+          : 'bg-paper shadow-brutal-sm hover:-translate-x-0.5 hover:-translate-y-0.5';
+
+        return `
+          <div
+            role="button"
+            tabindex="0"
+            onclick="selectNode('${node.id}')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectNode('${node.id}');}"
+            class="p-4 rounded-3xl border-2 border-ink ${cardCls} transition-transform duration-150 cursor-pointer flex items-center justify-between gap-3"
+          >
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-full ${node.color} border-2 border-ink flex items-center justify-center font-mono text-xs font-bold text-ink shrink-0">
+                ${node.code}
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <h3 class="font-display text-sm font-bold text-ink">${node.name}</h3>
+                <span class="font-mono text-xs font-medium text-ink-muted">${node.protocol}</span>
+              </div>
+            </div>
+            ${getLatencyBadge(node.latency)}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectNode(nodeId) {
+      state.activeNodeId = nodeId;
+      const node = state.nodes.find(n => n.id === nodeId);
+      if (node) {
+        document.getElementById('active-node-name').textContent = `${node.code} ${node.name}`;
+        document.getElementById('active-node-proto').textContent = node.protocol;
+        document.getElementById('active-node-latency').textContent = node.latency === null ? '超时' : `${node.latency} ms`;
+      }
+      renderNodes();
+    }
+
+    function toggleSortByLatency() {
+      state.sortByLatency = !state.sortByLatency;
+      const btn = document.getElementById('btn-sort-latency');
+      btn.className = state.sortByLatency
+        ? 'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-butter border-2 border-ink shadow-brutal-sm text-sm font-bold text-ink transition-colors duration-150'
+        : 'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-paper border-2 border-ink shadow-brutal-sm hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform duration-150 text-sm font-bold text-ink';
+      renderNodes();
+    }
+
+    function runLatencyTest() {
+      const label = document.getElementById('test-btn-label');
+      label.textContent = '测速中...';
+      setTimeout(() => {
+        state.nodes.forEach(n => {
+          const delta = Math.floor(Math.random() * 11) - 5;
+          n.latency = Math.max(12, (n.latency || 50) + delta);
+        });
+        label.textContent = '一键测速';
+        selectNode(state.activeNodeId);
+      }, 350);
+    }
+
+    function copyProxyCmd() {
+      const label = document.getElementById('copy-cmd-text');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText('export https_proxy=http://127.0.0.1:7890 http_proxy=http://127.0.0.1:7890').catch(() => {});
+      }
+      label.textContent = '已复制';
+      setTimeout(() => {
+        label.textContent = ':7890';
+      }, 1500);
+    }
+
+    function openSubModal() {
+      document.getElementById('sub-modal').removeAttribute('hidden');
+    }
+
+    function closeSubModal() {
+      document.getElementById('sub-modal').setAttribute('hidden', '');
+    }
+
+    function handleAddSub(e) {
+      e.preventDefault();
+      const nameInput = document.getElementById('sub-name-input');
+      const name = nameInput.value.trim();
+      if (!name) return;
+      const newId = 'sub-' + Date.now();
+      state.subscriptions.unshift({
+        id: newId,
+        name: name,
+        usedGb: 0,
+        totalGb: 300,
+        daysLeft: 30,
+        updatedAt: '刚刚导入',
+        type: 'remote'
+      });
+      state.activeSubId = newId;
+      nameInput.value = '';
+      document.getElementById('sub-url-input').value = '';
+      closeSubModal();
+      renderSubscriptions();
+    }
+
+    renderSubscriptions();
+    renderGroupTabs();
+    renderNodes();
+  </script>
+
+
+</body></html>

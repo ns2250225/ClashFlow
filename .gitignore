@@ -1,0 +1,7 @@
+/target/
+/dist/
+/data/
+Cargo.lock
+*.log
+/resources/mihomo.exe
+/resources/wintun.dll

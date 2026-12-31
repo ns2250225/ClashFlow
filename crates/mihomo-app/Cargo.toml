@@ -1,0 +1,33 @@
+[package]
+name = "mihomo-app"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "mihomo-flow"
+path = "src/main.rs"
+
+[features]
+default = []
+embed-bundle = []
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+mihomo-common.workspace = true
+mihomo-core.workspace = true
+raw-window-handle.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+unicode-segmentation.workspace = true
+uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
