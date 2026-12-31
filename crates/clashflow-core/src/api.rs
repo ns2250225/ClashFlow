@@ -5,7 +5,7 @@ use clashflow_common::{
     ConnectionRecord, CoreLogEntry, DelayStatus, ProxyGroupInfo, ProxyMode, ProxyNodeInfo,
     badge_color_index, infer_region_code,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
@@ -55,9 +55,62 @@ struct DelayResp {
     delay: u32,
 }
 
+fn deserialize_null_default_string<'de, D>(deserializer: D) -> std::result::Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn deserialize_null_default_vec<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Vec<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<Vec<String>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn deserialize_u64_lenient<'de, D>(deserializer: D) -> std::result::Result<u64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let val = Option::<serde_json::Value>::deserialize(deserializer)?;
+    let out = match val {
+        Some(serde_json::Value::Number(n)) => n
+            .as_u64()
+            .or_else(|| n.as_i64().map(|v| v.max(0) as u64))
+            .unwrap_or(0),
+        Some(serde_json::Value::String(s)) => s.trim().parse::<u64>().unwrap_or(0),
+        _ => 0,
+    };
+    Ok(out)
+}
+
+fn deserialize_port_or_string<'de, D>(deserializer: D) -> std::result::Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let val = Option::<serde_json::Value>::deserialize(deserializer)?;
+    let out = match val {
+        Some(serde_json::Value::String(s)) => s,
+        Some(serde_json::Value::Number(n)) => {
+            if n.as_u64() == Some(0) {
+                String::new()
+            } else {
+                n.to_string()
+            }
+        }
+        _ => String::new(),
+    };
+    Ok(out)
+}
+
 #[derive(Debug, Deserialize)]
 struct TrafficMsg {
+    #[serde(default, deserialize_with = "deserialize_u64_lenient")]
     up: u64,
+    #[serde(default, deserialize_with = "deserialize_u64_lenient")]
     down: u64,
 }
 
@@ -69,54 +122,108 @@ struct ConnectionsMsg {
 
 #[derive(Debug, Deserialize)]
 struct RawConnection {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
     id: String,
     #[serde(default)]
     metadata: RawConnMetadata,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_lenient")]
     upload: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_lenient")]
     download: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
     start: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
     chains: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
     rule: String,
-    #[serde(rename = "rulePayload", default)]
+    #[serde(
+        rename = "rulePayload",
+        default,
+        deserialize_with = "deserialize_null_default_string"
+    )]
     rule_payload: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
 struct RawConnMetadata {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
     network: String,
-    #[serde(rename = "type", default)]
+    #[serde(
+        rename = "type",
+        default,
+        deserialize_with = "deserialize_null_default_string"
+    )]
     conn_type: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
     host: String,
-    #[serde(rename = "destinationIP", default)]
+    #[serde(
+        rename = "sniffHost",
+        default,
+        deserialize_with = "deserialize_null_default_string"
+    )]
+    sniff_host: String,
+    #[serde(
+        rename = "destinationIP",
+        default,
+        deserialize_with = "deserialize_null_default_string"
+    )]
     destination_ip: String,
-    #[serde(rename = "destinationPort", default)]
+    #[serde(
+        rename = "destinationPort",
+        default,
+        deserialize_with = "deserialize_port_or_string"
+    )]
     destination_port: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
     process: String,
-    #[serde(rename = "processPath", default)]
+    #[serde(
+        rename = "processPath",
+        default,
+        deserialize_with = "deserialize_null_default_string"
+    )]
     process_path: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct RawLogMsg {
-    #[serde(rename = "type", default)]
+    #[serde(
+        rename = "type",
+        default,
+        deserialize_with = "deserialize_null_default_string"
+    )]
     level: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
     payload: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct MemoryMsg {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_u64_lenient")]
     inuse: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct DnsQueryResp {
+    #[serde(rename = "Answer", default)]
+    answer: Vec<DnsAnswerItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DnsAnswerItem {
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
+    data: String,
+    #[serde(rename = "type", default)]
+    rr_type: u16,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DnsResultEntry {
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
+    pub name: String,
+    #[serde(default, deserialize_with = "deserialize_null_default_vec")]
+    pub ips: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default_string")]
+    pub from_server: String,
 }
 
 impl CoreApi {
@@ -149,6 +256,50 @@ impl CoreApi {
             .json()
             .await?;
         Ok(resp.version)
+    }
+
+    /// Resolve a domain via the running meow-rs DNS engine (`GET /dns/query?name=...&type=A`).
+    pub async fn query_dns(&self, domain: &str) -> Result<Vec<String>> {
+        let encoded = urlencoding::encode(domain);
+        let resp = self
+            .client
+            .get(format!("{}/dns/query?name={encoded}&type=A", self.base_url))
+            .header("Authorization", self.auth_header())
+            .timeout(Duration::from_secs(6))
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let text = resp.text().await.unwrap_or_default();
+            return Err(anyhow!("DNS 解析失败 ({status}): {text}"));
+        }
+        let body: DnsQueryResp = resp.json().await?;
+        let ips: Vec<String> = body
+            .answer
+            .into_iter()
+            .filter(|a| !a.data.is_empty() && (a.rr_type == 1 || a.rr_type == 28 || a.rr_type == 0))
+            .map(|a| a.data)
+            .collect();
+        if ips.is_empty() {
+            return Err(anyhow!("未返回 IP 解析记录"));
+        }
+        Ok(ips)
+    }
+
+    /// Fetch recent DNS resolution provenance (`GET /dns/results`) showing which upstream answered.
+    pub async fn get_dns_results(&self) -> Result<Vec<DnsResultEntry>> {
+        let resp = self
+            .client
+            .get(format!("{}/dns/results", self.base_url))
+            .header("Authorization", self.auth_header())
+            .timeout(Duration::from_secs(4))
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            return Ok(Vec::new());
+        }
+        let list: Vec<DnsResultEntry> = resp.json().await.unwrap_or_default();
+        Ok(list)
     }
 
     pub async fn patch_mode(&self, mode: ProxyMode) -> Result<()> {
@@ -460,7 +611,7 @@ impl CoreApi {
         mut stop_rx: tokio::sync::watch::Receiver<bool>,
     ) {
         let url = format!(
-            "{}/connections?token={}",
+            "{}/connections?interval=500&token={}",
             self.ws_base_url,
             urlencoding::encode(&self.secret)
         );
@@ -477,45 +628,13 @@ impl CoreApi {
                         msg = ws.next() => {
                             match msg {
                                 Some(Ok(tokio_tungstenite::tungstenite::Message::Text(txt))) => {
-                                    if let Ok(c) = serde_json::from_str::<ConnectionsMsg>(&txt) {
-                                        let list = c.connections.unwrap_or_default().into_iter().map(|raw| {
-                                            let host = if !raw.metadata.host.is_empty() {
-                                                raw.metadata.host
-                                            } else {
-                                                raw.metadata.destination_ip
-                                            };
-                                            let process = if !raw.metadata.process.is_empty() {
-                                                raw.metadata.process
-                                            } else {
-                                                Path::new(&raw.metadata.process_path)
-                                                    .file_name()
-                                                    .and_then(|n| n.to_str())
-                                                    .unwrap_or("")
-                                                    .to_string()
-                                            };
-                                            let chain = raw
-                                                .chains
-                                                .into_iter()
-                                                .rev()
-                                                .collect::<Vec<_>>()
-                                                .join(" → ");
-                                            ConnectionRecord {
-                                                id: raw.id,
-                                                host,
-                                                dst_port: raw.metadata.destination_port,
-                                                network: raw.metadata.network.to_uppercase(),
-                                                conn_type: raw.metadata.conn_type,
-                                                process,
-                                                rule: raw.rule,
-                                                rule_payload: raw.rule_payload,
-                                                chain,
-                                                upload: raw.upload,
-                                                download: raw.download,
-                                                start: raw.start,
-                                                active: true,
-                                            }
-                                        }).collect();
-                                        let _ = tx.send(list);
+                                    match parse_connections_frame(&txt) {
+                                        Ok(list) => {
+                                            let _ = tx.send(list);
+                                        }
+                                        Err(err) => {
+                                            tracing::warn!("解析 /connections 推送帧失败: {err}");
+                                        }
                                     }
                                 }
                                 Some(Ok(_)) => {}
@@ -655,5 +774,135 @@ fn normalize_protocol(raw: &str) -> String {
         "loadbalance" => "负载均衡".to_string(),
         "relay" => "链式代理".to_string(),
         _ => raw.to_string(),
+    }
+}
+
+/// Parse a `/connections` JSON payload from either `meow-rs` (numeric `destinationPort`, nullable `destinationIP`)
+/// or Mihomo (string `destinationPort`).
+pub fn parse_connections_frame(txt: &str) -> Result<Vec<ConnectionRecord>> {
+    let parsed: ConnectionsMsg = serde_json::from_str(txt)?;
+    let list = parsed
+        .connections
+        .unwrap_or_default()
+        .into_iter()
+        .map(|raw| {
+            let host = if !raw.metadata.host.is_empty() {
+                raw.metadata.host
+            } else if !raw.metadata.sniff_host.is_empty() {
+                raw.metadata.sniff_host
+            } else {
+                raw.metadata.destination_ip
+            };
+            let process = if !raw.metadata.process.is_empty() {
+                raw.metadata.process
+            } else {
+                Path::new(&raw.metadata.process_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_string()
+            };
+            let chain = raw
+                .chains
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join(" → ");
+            ConnectionRecord {
+                id: raw.id,
+                host,
+                dst_port: raw.metadata.destination_port,
+                network: raw.metadata.network.to_uppercase(),
+                conn_type: raw.metadata.conn_type,
+                process,
+                rule: raw.rule,
+                rule_payload: raw.rule_payload,
+                chain,
+                upload: raw.upload,
+                download: raw.download,
+                start: raw.start,
+                active: true,
+            }
+        })
+        .collect();
+    Ok(list)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_meow_rs_numeric_port_and_null_destination_ip() {
+        let payload = r#"{
+            "uploadTotal": 1200,
+            "downloadTotal": 4800,
+            "memory": 16035840,
+            "connections": [
+                {
+                    "id": "3beeb604-4dbc-452c-ad19-7340427796df",
+                    "metadata": {
+                        "network": "tcp",
+                        "type": "Https",
+                        "sourceIP": "127.0.0.1",
+                        "destinationIP": null,
+                        "sourcePort": 52600,
+                        "destinationPort": 443,
+                        "host": "api.github.com",
+                        "dnsMode": "normal",
+                        "process": "git.exe",
+                        "processPath": "C:\\Program Files\\Git\\bin\\git.exe",
+                        "uid": null,
+                        "dscp": 0,
+                        "sourceGeoIP": [],
+                        "destinationGeoIP": [],
+                        "sniffHost": "",
+                        "inboundName": "",
+                        "inboundPort": 0,
+                        "specialProxy": "",
+                        "rematchName": ""
+                    },
+                    "upload": 512,
+                    "download": 2048,
+                    "start": "2026-12-31T04:55:31Z",
+                    "chains": ["JP 节点", "CFPilot"],
+                    "rule": "DomainSuffix",
+                    "rulePayload": "github.com"
+                },
+                {
+                    "id": "c2",
+                    "metadata": {
+                        "network": "tcp",
+                        "type": "Http",
+                        "destinationIP": "127.0.0.1",
+                        "destinationPort": "8080",
+                        "host": "",
+                        "sniffHost": "example.org",
+                        "process": "",
+                        "processPath": ""
+                    },
+                    "upload": 10,
+                    "download": 20,
+                    "start": "2026-12-31T04:55:32Z",
+                    "chains": ["DIRECT"],
+                    "rule": "Match",
+                    "rulePayload": ""
+                }
+            ]
+        }"#;
+
+        let conns = parse_connections_frame(payload).expect("should parse meow-rs connections");
+        assert_eq!(conns.len(), 2);
+        assert_eq!(conns[0].host, "api.github.com");
+        assert_eq!(conns[0].dst_port, "443");
+        assert_eq!(conns[0].network, "TCP");
+        assert_eq!(conns[0].process, "git.exe");
+        assert_eq!(conns[0].chain, "CFPilot → JP 节点");
+        assert_eq!(conns[0].upload, 512);
+        assert_eq!(conns[0].download, 2048);
+
+        assert_eq!(conns[1].host, "example.org");
+        assert_eq!(conns[1].dst_port, "8080");
+        assert_eq!(conns[1].chain, "DIRECT");
     }
 }

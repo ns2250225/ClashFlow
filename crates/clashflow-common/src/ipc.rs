@@ -8,7 +8,7 @@ pub const SERVICE_DISPLAY_NAME: &str = "ClashFlow TUN Enhancement Service";
 pub const SERVICE_DESCRIPTION: &str =
     "为 ClashFlow 提供免管理员权限的 TUN 虚拟网卡核心托管服务 (meow-rs)。";
 pub const PIPE_NAME: &str = r"\\.\pipe\clashflow-service";
-pub const PROTOCOL_VERSION: &str = "0.2.0-meow";
+pub const PROTOCOL_VERSION: &str = "0.3.0-meow";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -23,6 +23,7 @@ pub enum ServiceRequest {
     },
     StopCore,
     GetCoreStatus,
+    RestoreSystemDns,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,6 +40,9 @@ pub enum ServiceResponse {
         pid: u32,
     },
     CoreStopped,
+    DnsRestored {
+        restored: Vec<String>,
+    },
     CoreStatus {
         running: bool,
         pid: Option<u32>,

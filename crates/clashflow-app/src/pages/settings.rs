@@ -1152,6 +1152,30 @@ impl ClashFlowApp {
                             .flex_wrap()
                             .child(
                                 div()
+                                    .id("btn-dns-test")
+                                    .px(px(14.))
+                                    .py(px(6.))
+                                    .rounded_full()
+                                    .bg(color(SKY))
+                                    .border_2()
+                                    .border_color(color(INK))
+                                    .shadow(shadow_brutal_sm())
+                                    .hover(|s| s.bg(color(BUTTER)))
+                                    .text_size(px(12.5))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(color(INK))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.test_dns_override(cx);
+                                    }))
+                                    .child(if self.dns_test_busy {
+                                        "测试中..."
+                                    } else {
+                                        "测试 DNS"
+                                    }),
+                            )
+                            .child(
+                                div()
                                     .id("btn-dns-reset")
                                     .px(px(14.))
                                     .py(px(6.))
@@ -1294,6 +1318,79 @@ impl ClashFlowApp {
                             ),
                     ),
             )
+            // Live DNS test result banner
+            .when_some(self.dns_test_result.clone(), |d, (ok, msg)| {
+                d.child(
+                    div()
+                        .w_full()
+                        .px(px(14.))
+                        .py(px(10.))
+                        .rounded(px(14.))
+                        .bg(if ok { color(MINT) } else { color(PEACH) })
+                        .border_2()
+                        .border_color(color(INK))
+                        .font_family(FONT_MONO)
+                        .text_size(px(11.5))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(color(INK))
+                        .child(msg),
+                )
+            })
+            // Stranded 127.0.0.1 system DNS warning + 1-click repair
+            .when(!self.stranded_dns_ifaces.is_empty(), |d| {
+                let ifaces_str = self.stranded_dns_ifaces.join("、");
+                d.child(
+                    div()
+                        .w_full()
+                        .px(px(14.))
+                        .py(px(10.))
+                        .rounded(px(16.))
+                        .bg(color(BUTTER))
+                        .border_2()
+                        .border_color(color(INK))
+                        .shadow(shadow_brutal_sm())
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(10.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(220.))
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(color(INK))
+                                .child(format!(
+                                    "检测到以下网卡 DNS 停留在 127.0.0.1（当前未开启 TUN，可能导致直连软件断网）: {ifaces_str}"
+                                )),
+                        )
+                        .child(
+                            div()
+                                .id("btn-repair-system-dns")
+                                .px(px(14.))
+                                .py(px(5.))
+                                .rounded_full()
+                                .bg(color(MINT))
+                                .border_2()
+                                .border_color(color(INK))
+                                .shadow(shadow_brutal_sm())
+                                .hover(|s| s.bg(color(PAPER)))
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(color(INK))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.repair_stranded_system_dns(cx);
+                                }))
+                                .child(if self.dns_repair_busy {
+                                    "恢复中..."
+                                } else {
+                                    "一键恢复系统 DNS"
+                                }),
+                        ),
+                )
+            })
             // Mode & boolean options bar
             .child(
                 div()

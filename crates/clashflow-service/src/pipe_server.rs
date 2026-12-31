@@ -251,6 +251,12 @@ fn dispatch_request(req: ServiceRequest, runner: &CoreRunner) -> ServiceResponse
             ServiceResponse::CoreStopped
         }
         ServiceRequest::GetCoreStatus => runner.core_status_response(),
+        ServiceRequest::RestoreSystemDns => match crate::core_runner::restore_stranded_loopback_dns() {
+            Ok(restored) => ServiceResponse::DnsRestored { restored },
+            Err(err) => ServiceResponse::Error {
+                message: err.to_string(),
+            },
+        },
     }
 }
 

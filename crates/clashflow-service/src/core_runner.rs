@@ -1,9 +1,11 @@
 use anyhow::{Context, Result, anyhow};
 use clashflow_common::{
-    CORE_BIN_NAME, ServiceResponse, find_core_bin, installed_service_core_exe,
-    installed_service_wintun_dll,
+    CORE_BIN_NAME, ServiceResponse, detect_stranded_loopback_dns, find_core_bin,
+    installed_service_core_exe, installed_service_wintun_dll,
 };
 use std::fs::OpenOptions;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -21,12 +23,20 @@ struct RunningCore {
     child: Child,
     pid: u32,
     config_file: String,
+    controller_port: Option<u16>,
+    controller_secret: String,
+    tun_enabled: bool,
     #[cfg(windows)]
     job_handle: isize,
 }
 
 impl Drop for RunningCore {
     fn drop(&mut self) {
+        // Gracefully disable TUN via REST API BEFORE killing meow.exe so Windows physical NIC DNS
+        // and Wintun routes are cleanly restored instead of being orphaned at 127.0.0.1.
+        if let Some(port) = self.controller_port {
+            graceful_disable_tun_sync(port, &self.controller_secret);
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
         #[cfg(windows)]
@@ -34,6 +44,10 @@ impl Drop for RunningCore {
             unsafe {
                 windows_sys::Win32::Foundation::CloseHandle(self.job_handle as _);
             }
+        }
+        // Final safety net: if TUN was enabled and any NIC remained stranded on 127.0.0.1/198.18.0.2, reset to DHCP.
+        if self.tun_enabled {
+            let _ = restore_stranded_loopback_dns();
         }
     }
 }
@@ -148,12 +162,18 @@ impl CoreRunner {
             return Err(anyhow!(msg));
         }
 
+        let (controller_port, controller_secret, tun_enabled) =
+            parse_runtime_yaml_hints(&cfg_path);
+
         let mut guard = self.state.lock().map_err(|_| anyhow!("核心状态锁异常"))?;
         guard.last_error = None;
         guard.core = Some(RunningCore {
             child,
             pid,
             config_file,
+            controller_port,
+            controller_secret,
+            tun_enabled,
             #[cfg(windows)]
             job_handle,
         });
@@ -308,4 +328,92 @@ fn attach_kill_on_close_job(child: &Child) -> Result<isize> {
         }
         Ok(job as isize)
     }
+}
+
+fn parse_runtime_yaml_hints(path: &Path) -> (Option<u16>, String, bool) {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return (None, String::new(), false);
+    };
+    let mut port = None;
+    let mut secret = String::new();
+    let mut tun_enabled = false;
+    let mut in_tun = false;
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if !line.starts_with(' ') && !line.starts_with('\t') {
+            in_tun = trimmed == "tun:" || trimmed.starts_with("tun:");
+            if let Some(rest) = trimmed.strip_prefix("external-controller:") {
+                let val = rest.trim().trim_matches('"').trim_matches('\'');
+                if let Some(p_str) = val.rsplit(':').next() {
+                    if let Ok(p) = p_str.parse::<u16>() {
+                        port = Some(p);
+                    }
+                }
+            } else if let Some(rest) = trimmed.strip_prefix("secret:") {
+                secret = rest.trim().trim_matches('"').trim_matches('\'').to_string();
+            }
+        } else if in_tun {
+            if let Some(rest) = trimmed.strip_prefix("enable:") {
+                tun_enabled = rest.trim().eq_ignore_ascii_case("true");
+            }
+        }
+    }
+    (port, secret, tun_enabled)
+}
+
+fn graceful_disable_tun_sync(port: u16, secret: &str) {
+    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else {
+        return;
+    };
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(800)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(2500)));
+
+    let body = r#"{"tun":{"enable":false}}"#;
+    let req = format!(
+        "PATCH /configs HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {secret}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    if stream.write_all(req.as_bytes()).is_ok() {
+        let mut buf = [0u8; 256];
+        let _ = stream.read(&mut buf);
+    }
+}
+
+/// Reset any Windows interface whose static DNS is stranded exclusively on `127.0.0.1` / `198.18.0.2`
+/// back to DHCP automatic DNS. Requires elevated/LocalSystem privileges.
+#[cfg(windows)]
+pub fn restore_stranded_loopback_dns() -> Result<Vec<String>> {
+    let targets = detect_stranded_loopback_dns();
+    let mut restored = Vec::new();
+    for iface in targets {
+        let mut cmd = Command::new("netsh");
+        cmd.args([
+            "interface",
+            "ip",
+            "set",
+            "dns",
+            &format!("name={iface}"),
+            "source=dhcp",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW);
+        if let Ok(status) = cmd.status() {
+            if status.success() {
+                restored.push(iface);
+            }
+        }
+    }
+    Ok(restored)
+}
+
+#[cfg(not(windows))]
+pub fn restore_stranded_loopback_dns() -> Result<Vec<String>> {
+    Ok(Vec::new())
 }

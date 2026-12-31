@@ -47,6 +47,11 @@ fn main() -> Result<()> {
         }
         "uninstall" => installer::uninstall_service(),
         "start" => installer::start_existing_service(),
+        "restore-dns" => {
+            let restored = core_runner::restore_stranded_loopback_dns()?;
+            println!("已恢复系统 DNS 接口: {}", restored.join(", "));
+            Ok(())
+        }
         "status" => {
             match send_pipe_request(&ServiceRequest::Ping) {
                 Ok(resp) => {

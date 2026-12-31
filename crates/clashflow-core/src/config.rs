@@ -162,11 +162,17 @@ fn apply_dns_override(root: &mut Mapping, cfg: &DnsOverrideConfig) {
     );
 
     let default_ns = clean_list(&cfg.default_nameserver);
-    if !default_ns.is_empty() {
+    let effective_default_ns = if default_ns.is_empty() && cfg.respect_rules {
+        // meow-rs rejects `respect-rules: true` with hostname upstreams when `default-nameserver` is empty
+        vec!["223.5.5.5".to_string(), "119.29.29.29".to_string()]
+    } else {
+        default_ns.clone()
+    };
+    if !effective_default_ns.is_empty() {
         set_key(
             &mut dns_map,
             "default-nameserver",
-            to_yaml_seq(&default_ns),
+            to_yaml_seq(&effective_default_ns),
         );
     }
 
@@ -187,11 +193,11 @@ fn apply_dns_override(root: &mut Mapping, cfg: &DnsOverrideConfig) {
         );
     }
 
-    // Mihomo requires `proxy-server-nameserver` when `respect-rules` is enabled
+    // meow-rs / Mihomo requires `proxy-server-nameserver` when `respect-rules` is enabled
     if cfg.respect_rules {
         if proxy_ns.is_empty() {
-            let fallback_proxy_ns = if !default_ns.is_empty() {
-                default_ns.clone()
+            let fallback_proxy_ns = if !effective_default_ns.is_empty() {
+                effective_default_ns.clone()
             } else {
                 vec!["223.5.5.5".to_string()]
             };

@@ -156,6 +156,12 @@ pub fn start_service_elevated() -> Result<()> {
     run_elevated_and_wait(&service_exe, "start")
 }
 
+/// Trigger a single UAC prompt to restore Windows interfaces stranded on `127.0.0.1` DNS back to DHCP.
+pub fn restore_system_dns_elevated() -> Result<()> {
+    let service_exe = find_service_bin().ok_or_else(|| anyhow!("未找到服务程序"))?;
+    run_elevated_and_wait(&service_exe, "restore-dns")
+}
+
 #[cfg(windows)]
 fn run_elevated_and_wait(exe: &Path, params: &str) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
@@ -240,5 +246,15 @@ pub fn service_stop_core() -> Result<()> {
         ServiceResponse::CoreStopped => Ok(()),
         ServiceResponse::Error { message } => Err(anyhow!(message)),
         other => Err(anyhow!("停止内核时返回非预期响应: {:?}", other)),
+    }
+}
+
+/// Ask the running LocalSystem TUN service to restore interfaces stranded on loopback DNS (no UAC needed).
+pub fn service_restore_system_dns() -> Result<Vec<String>> {
+    let resp = send_pipe_request(&ServiceRequest::RestoreSystemDns)?;
+    match resp {
+        ServiceResponse::DnsRestored { restored } => Ok(restored),
+        ServiceResponse::Error { message } => Err(anyhow!(message)),
+        other => Err(anyhow!("恢复系统 DNS 时返回非预期响应: {:?}", other)),
     }
 }

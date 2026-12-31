@@ -335,7 +335,7 @@ pub struct DnsOverrideConfig {
     pub enhanced_mode: DnsEnhancedMode,
     #[serde(default = "default_fake_ip_range")]
     pub fake_ip_range: String,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub respect_rules: bool,
     #[serde(default = "default_true")]
     pub use_hosts: bool,
@@ -374,8 +374,8 @@ fn default_dns_nameservers() -> Vec<String> {
 
 fn default_dns_fallback() -> Vec<String> {
     vec![
-        "https://dns.cloudflare.com/dns-query".to_string(),
-        "https://dns.google/dns-query".to_string(),
+        "https://1.1.1.1/dns-query".to_string(),
+        "https://8.8.8.8/dns-query".to_string(),
     ]
 }
 
@@ -408,7 +408,7 @@ impl Default for DnsOverrideConfig {
             ipv6: false,
             enhanced_mode: DnsEnhancedMode::FakeIp,
             fake_ip_range: default_fake_ip_range(),
-            respect_rules: false,
+            respect_rules: true,
             use_hosts: true,
             use_system_hosts: true,
             default_nameserver: default_dns_bootstrap(),

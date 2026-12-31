@@ -26,9 +26,9 @@
 - **系统代理与端口冲突避让**：原生 Windows 注册表 + WinInet 实时接管系统代理，控制端口自动探测避让占用，退出时仅恢复本应用开启的代理设置。
 
 ### 🛡️ TUN 增强插件（安装一次，永久免管理员权限启停 TUN）
-- 独立 Windows 系统服务组件 **`clashflow-service.exe`**（服务名 `ClashFlowService`，协议版本 `0.2.0-meow`），以 `LocalSystem` 后台运行。
-- 通过带安全描述符（SDDL ACL）的命名管道 `\\.\pipe\clashflow-service` 与普通用户桌面端通信，服务端仅执行安装阶段受管理员权限保护部署在 `%ProgramData%\ClashFlow\service\` 下的受信任 `meow.exe` 与 `wintun.dll`，并自动检测旧版 Mihomo 服务提示一键升级。
-- 仅首次安装或卸载服务时需一次 UAC 授权，此后桌面端以普通用户权限即可随时秒级开关 TUN 虚拟网卡，基于 `meow-rs` 内置 lwIP 用户态协议栈 + Wintun 实现全局与域名透明代理，并在退出时自动优雅关闭 TUN 以还原系统 DNS。
+- 独立 Windows 系统服务组件 **`clashflow-service.exe`**（服务名 `ClashFlowService`，协议版本 `0.3.0-meow`），以 `LocalSystem` 后台运行。
+- 通过带安全描述符（SDDL ACL）的命名管道 `\\.\pipe\clashflow-service` 与普通用户桌面端通信，服务端仅执行安装阶段受管理员权限保护部署在 `%ProgramData%\ClashFlow\service\` 下的受信任 `meow.exe`、`wintun.dll` 与运行库 DLL，并自动检测旧版服务提示一键升级。
+- 仅首次安装或卸载服务时需一次 UAC 授权，此后桌面端以普通用户权限即可随时秒级开关 TUN 虚拟网卡；退出或停止内核前会自动优雅关闭 TUN 并兜底恢复残留的 `127.0.0.1` 系统网卡 DNS，杜绝关闭后直连软件断网。
 
 ### 📊 日志监控、流量统计与高级设置
 - **日志页面**：
@@ -38,7 +38,7 @@
 - **设置页面**：
   - **实时内存监控**：每 2 秒自动采集 ClashFlow 客户端、meow-rs 代理内核与 TUN 增强服务的 PID 与实时内存占用。
   - **网络与端口设置**：自定义混合代理端口（`mixed-port`）、允许局域网连接（`allow-lan`）、TUN 协议栈（`lwip / mixed / system`）与每 3 秒自动测速开关。
-  - **独立 DNS 覆写设置（类似 Clash Verge Rev）**：独立配置 `default-nameserver`、`nameserver`、`fallback`、`proxy-server-nameserver`、`enhanced-mode`（`fake-ip / redir-host`）、`fake-ip-range`、`fake-ip-filter`、`respect-rules`、`IPv6`、`listen` 及一键预设方案（Fake-IP 国内优化 / DoH 加密 / Redir-Host 兼容）；优先级严格高于订阅自带 DNS，更新或切换订阅均不受影响。
+  - **独立 DNS 覆写设置（类似 Clash Verge Rev）**：独立配置 `default-nameserver`、`nameserver`、`fallback`（默认纯 IP DoH `1.1.1.1` / `8.8.8.8` 并开启 `respect-rules` 走代理防污染）、`proxy-server-nameserver`、`enhanced-mode`（`fake-ip / redir-host`）、`fake-ip-range`、`fake-ip-filter`、`IPv6`、`listen` 及一键预设方案；内置 **「测试 DNS」** 一键并发校验国内外解析与上游来源，以及残留 `127.0.0.1` 网卡 DNS 自动检测与 **「一键恢复系统 DNS」** 功能。优先级严格高于订阅自带 DNS，更新或切换订阅均不受影响。
   - **自定义分流规则（支持导入/导出）**：支持 `DOMAIN-SUFFIX`、`DOMAIN`、`DOMAIN-KEYWORD`、`IP-CIDR`、`PROCESS-NAME` 规则的增删改启停，自动置顶高优先级写入配置并热重载生效；支持通过原生 Windows 文件对话框导入/导出 `.yaml / .json / .txt`，以及一键剪贴板导入与自动去重。
   - **开机自动启动**：直接配置 Windows `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 开机静默启动至托盘。
 

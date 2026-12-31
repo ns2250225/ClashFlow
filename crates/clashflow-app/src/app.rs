@@ -15,7 +15,7 @@ use clashflow_common::{
     ConnectionRecord, CoreLogEntry, CoreRunMode, CustomRule, CustomRuleType, DelayStatus,
     DnsEnhancedMode, DnsOverrideConfig, MemorySnapshot, PIPE_NAME, ProxyGroupInfo, ProxyMode,
     ProxyNodeInfo, ServiceInstallStatus, Subscription, SubscriptionType, TrafficStats,
-    format_speed,
+    detect_stranded_loopback_dns, format_speed,
 };
 use clashflow_core::api::CoreApi;
 use clashflow_core::autostart::{is_autostart_enabled, set_autostart};
@@ -27,7 +27,8 @@ use clashflow_core::rules_io::{
 };
 use clashflow_core::service_client::{
     install_service_elevated, is_current_process_elevated, query_service_status,
-    start_service_elevated, uninstall_service_elevated,
+    restore_system_dns_elevated, service_restore_system_dns, start_service_elevated,
+    uninstall_service_elevated,
 };
 use clashflow_core::sysproxy::{is_system_proxy_enabled_for_port, set_system_proxy};
 use clashflow_core::traffic_stats::TrafficStatsStore;
@@ -145,6 +146,12 @@ pub struct ClashFlowApp {
     pub(crate) show_service_modal: bool,
     service_action_busy: bool,
     service_modal_msg: Option<String>,
+
+    // DNS live test & stranded system DNS guard
+    pub(crate) dns_test_busy: bool,
+    pub(crate) dns_test_result: Option<(bool, String)>,
+    pub(crate) stranded_dns_ifaces: Vec<String>,
+    pub(crate) dns_repair_busy: bool,
 
     toast: Option<ToastNotice>,
     toast_seq: u64,
@@ -341,6 +348,10 @@ impl ClashFlowApp {
             show_service_modal: false,
             service_action_busy: false,
             service_modal_msg: None,
+            dns_test_busy: false,
+            dns_test_result: None,
+            stranded_dns_ifaces: Vec::new(),
+            dns_repair_busy: false,
             toast: None,
             toast_seq: 0,
             search_input,
@@ -657,26 +668,53 @@ impl ClashFlowApp {
             if trimmed.is_empty() {
                 continue;
             }
-            let level = if trimmed.contains("level=error") {
-                "ERROR"
-            } else if trimmed.contains("level=warning") || trimmed.contains("level=warn") {
-                "WARNING"
-            } else if trimmed.contains("level=debug") {
-                "DEBUG"
+            let (ts, level, msg) = if trimmed.contains("msg=") {
+                // Legacy Mihomo logfmt line
+                let level = if trimmed.contains("level=error") {
+                    "ERROR"
+                } else if trimmed.contains("level=warning") || trimmed.contains("level=warn") {
+                    "WARNING"
+                } else if trimmed.contains("level=debug") {
+                    "DEBUG"
+                } else {
+                    "INFO"
+                };
+                let msg = trimmed
+                    .split("msg=")
+                    .nth(1)
+                    .map(|s| s.trim_matches('"').to_string())
+                    .unwrap_or_else(|| trimmed.to_string());
+                let ts = trimmed
+                    .split("time=\"")
+                    .nth(1)
+                    .and_then(|s| s.split('T').nth(1))
+                    .map(|s| s.chars().take(8).collect::<String>())
+                    .unwrap_or_else(|| chrono::Local::now().format("%H:%M:%S").to_string());
+                (ts, level, msg)
             } else {
-                "INFO"
+                // meow-rs tracing format: `2026-12-31T04:55:30.068796Z  INFO meow_api: ...`
+                let mut parts = trimmed.split_whitespace();
+                let first = parts.next().unwrap_or("");
+                let second = parts.next().unwrap_or("");
+                let ts = first
+                    .split('T')
+                    .nth(1)
+                    .map(|s| s.chars().take(8).collect::<String>())
+                    .unwrap_or_else(|| chrono::Local::now().format("%H:%M:%S").to_string());
+                let (level, rest_start) = match second {
+                    "ERROR" => ("ERROR", true),
+                    "WARN" | "WARNING" => ("WARNING", true),
+                    "DEBUG" | "TRACE" => ("DEBUG", true),
+                    "INFO" => ("INFO", true),
+                    _ => ("INFO", false),
+                };
+                let msg = if rest_start {
+                    parts.collect::<Vec<_>>().join(" ")
+                } else {
+                    trimmed.to_string()
+                };
+                (ts, level, msg)
             };
-            let msg = trimmed
-                .split("msg=")
-                .nth(1)
-                .map(|s| s.trim_matches('"').to_string())
-                .unwrap_or_else(|| trimmed.to_string());
-            let ts = trimmed
-                .split("time=\"")
-                .nth(1)
-                .and_then(|s| s.split('T').nth(1))
-                .map(|s| s.chars().take(8).collect::<String>())
-                .unwrap_or_else(|| chrono::Local::now().format("%H:%M:%S").to_string());
             seeded.push(CoreLogEntry {
                 timestamp: ts,
                 level: level.to_string(),
@@ -871,6 +909,7 @@ impl ClashFlowApp {
                         this.core_error = None;
                         this.start_telemetry_streams(cx);
                         this.refresh_proxies(cx);
+                        this.check_stranded_system_dns(true, cx);
                     }
                     Err(err) => {
                         this.core_mode = CoreRunMode::Stopped;
@@ -1270,7 +1309,7 @@ impl ClashFlowApp {
         cfg.enable = true;
         match preset {
             0 => {
-                // 国内 DoH + 境外 Cloudflare/Google (推荐)
+                // 国内 DoH + 境外 1.1.1.1 / 8.8.8.8 (自动走规则分流，推荐)
             }
             1 => {
                 // 纯净阿里 + 腾讯 DoH (无 fallback)
@@ -1281,18 +1320,16 @@ impl ClashFlowApp {
                 ];
                 cfg.fallback = Vec::new();
                 cfg.proxy_server_nameserver = vec!["223.5.5.5".into(), "119.29.29.29".into()];
+                cfg.respect_rules = false;
             }
             _ => {
-                // Cloudflare + Google 全局加密 DoH
-                cfg.default_nameserver = vec!["1.1.1.1".into(), "8.8.8.8".into()];
+                // Cloudflare + Google 全局加密 DoH (走代理防污染)
+                cfg.default_nameserver = vec!["223.5.5.5".into(), "119.29.29.29".into()];
                 cfg.nameserver = vec![
-                    "https://dns.cloudflare.com/dns-query".into(),
-                    "https://dns.google/dns-query".into(),
-                ];
-                cfg.fallback = vec![
                     "https://1.1.1.1/dns-query".into(),
                     "https://8.8.8.8/dns-query".into(),
                 ];
+                cfg.fallback = Vec::new();
                 cfg.proxy_server_nameserver = vec!["223.5.5.5".into(), "119.29.29.29".into()];
                 cfg.respect_rules = true;
             }
@@ -1317,6 +1354,188 @@ impl ClashFlowApp {
             self.show_toast("DNS 覆写参数已重置为默认值", false, cx);
         }
         cx.notify();
+    }
+
+    pub(crate) fn test_dns_override(&mut self, cx: &mut Context<Self>) {
+        if self.dns_test_busy {
+            return;
+        }
+        let Ok(api) = self.make_api() else {
+            self.show_toast("内核尚未就绪，无法测试 DNS", true, cx);
+            return;
+        };
+        let respect_rules_on = self.store.settings().dns_override.respect_rules;
+        self.dns_test_busy = true;
+        self.dns_test_result = Some((true, "正在并发测试国内 (www.baidu.com) 与海外 (api.github.com) DNS 解析...".to_string()));
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            let (cn_res, intl_res) = tokio::join!(
+                api.query_dns("www.baidu.com"),
+                api.query_dns("api.github.com")
+            );
+            let results = api.get_dns_results().await.unwrap_or_default();
+            let _ = tx.send((cn_res, intl_res, results));
+        });
+
+        cx.spawn(async move |this, cx| {
+            let Ok((cn_res, intl_res, results)) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.dns_test_busy = false;
+                let find_src = |domain: &str| -> String {
+                    results
+                        .iter()
+                        .find(|r| r.name.eq_ignore_ascii_case(domain))
+                        .map(|r| {
+                            let s = r
+                                .from_server
+                                .split(" via ")
+                                .next()
+                                .unwrap_or(&r.from_server)
+                                .trim_start_matches("https://")
+                                .trim_end_matches("/dns-query");
+                            format!(" ({s})")
+                        })
+                        .unwrap_or_default()
+                };
+
+                let cn_text = match &cn_res {
+                    Ok(ips) => format!(
+                        "国内 www.baidu.com → {}{}",
+                        ips.first().cloned().unwrap_or_default(),
+                        find_src("www.baidu.com")
+                    ),
+                    Err(e) => format!("国内解析失败: {e}"),
+                };
+                let intl_text = match &intl_res {
+                    Ok(ips) => format!(
+                        "海外 api.github.com → {}{}",
+                        ips.first().cloned().unwrap_or_default(),
+                        find_src("api.github.com")
+                    ),
+                    Err(_) => {
+                        if !respect_rules_on {
+                            "海外解析失败（建议开启「遵循分流规则 (respect-rules)」让 Fallback DNS 走代理）".to_string()
+                        } else {
+                            "海外 api.github.com 解析超时，请检查代理节点或 Fallback DNS".to_string()
+                        }
+                    }
+                };
+                let all_ok = cn_res.is_ok() && intl_res.is_ok();
+                let summary = format!("{cn_text}  ·  {intl_text}");
+                this.dns_test_result = Some((all_ok, summary));
+                this.show_toast(
+                    if all_ok {
+                        "DNS 覆写测试通过：国内与海外域名均解析正常"
+                    } else {
+                        "DNS 测试存在失败项，请查看设置卡片详情"
+                    },
+                    !all_ok,
+                    cx,
+                );
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn check_stranded_system_dns(&mut self, auto_repair_if_service: bool, cx: &mut Context<Self>) {
+        let s = self.store.settings();
+        let listen_port_53 = s.dns_override.enable && s.dns_override.listen.trim().ends_with(":53");
+        if s.tun_mode || listen_port_53 {
+            self.stranded_dns_ifaces.clear();
+            return;
+        }
+        let stranded = detect_stranded_loopback_dns();
+        if stranded.is_empty() {
+            self.stranded_dns_ifaces.clear();
+            return;
+        }
+
+        if auto_repair_if_service && self.service_status.is_running() {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            self.rt.spawn_blocking(move || {
+                let res = service_restore_system_dns();
+                let remaining = detect_stranded_loopback_dns();
+                let _ = tx.send((res, remaining));
+            });
+            cx.spawn(async move |this, cx| {
+                let Ok((res, remaining)) = rx.await else {
+                    return;
+                };
+                let _ = this.update(cx, |this, cx| {
+                    this.stranded_dns_ifaces = remaining;
+                    if let Ok(restored) = res {
+                        if !restored.is_empty() {
+                            this.show_toast(
+                                format!(
+                                    "检测到残留 127.0.0.1 系统 DNS，已自动恢复: {}",
+                                    restored.join("、")
+                                ),
+                                false,
+                                cx,
+                            );
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else {
+            self.stranded_dns_ifaces = stranded;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn repair_stranded_system_dns(&mut self, cx: &mut Context<Self>) {
+        if self.dns_repair_busy {
+            return;
+        }
+        self.dns_repair_busy = true;
+        let use_service = self.service_status.is_running();
+        cx.notify();
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn_blocking(move || {
+            let res = if use_service {
+                service_restore_system_dns().map(|_| ())
+            } else {
+                restore_system_dns_elevated()
+            };
+            let remaining = detect_stranded_loopback_dns();
+            let _ = tx.send((res, remaining));
+        });
+
+        cx.spawn(async move |this, cx| {
+            let Ok((res, remaining)) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.dns_repair_busy = false;
+                this.stranded_dns_ifaces = remaining.clone();
+                match res {
+                    Ok(()) => {
+                        if remaining.is_empty() {
+                            this.show_toast("已将残留 127.0.0.1 网卡 DNS 恢复为自动获取 (DHCP)", false, cx);
+                        } else {
+                            this.show_toast(
+                                format!("部分网卡仍停留在 127.0.0.1: {}", remaining.join("、")),
+                                true,
+                                cx,
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        this.show_toast(format!("恢复系统 DNS 失败: {err}"), true, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn import_custom_rules_from_dialog(&mut self, cx: &mut Context<Self>) {
@@ -1571,6 +1790,10 @@ impl ClashFlowApp {
                         this.core_version = format!("meow {version}");
                         this.start_telemetry_streams(cx);
                         this.refresh_proxies(cx);
+                        this.check_stranded_system_dns(true, cx);
+                    }
+                    if !enabled {
+                        this.check_stranded_system_dns(true, cx);
                     }
                     this.show_toast(
                         if enabled {
