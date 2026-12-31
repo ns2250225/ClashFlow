@@ -8,7 +8,7 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $ResourcesDir = Join-Path $RepoRoot "resources"
 New-Item -ItemType Directory -Force -Path $ResourcesDir | Out-Null
 
-$TmpDir = Join-Path $env:TEMP ("mihomo_flow_dl_" + [Guid]::NewGuid().ToString("N"))
+$TmpDir = Join-Path $env:TEMP ("clashflow_dl_" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $TmpDir | Out-Null
 
 try {

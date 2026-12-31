@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/mihomo-common",
-    "crates/mihomo-service",
-    "crates/mihomo-core",
-    "crates/mihomo-app",
+    "crates/clashflow-common",
+    "crates/clashflow-service",
+    "crates/clashflow-core",
+    "crates/clashflow-app",
 ]
 
 [workspace.package]
@@ -54,8 +54,8 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-mihomo-common = { path = "crates/mihomo-common" }
-mihomo-core = { path = "crates/mihomo-core" }
+clashflow-common = { path = "crates/clashflow-common" }
+clashflow-core = { path = "crates/clashflow-core" }
 
 [profile.release]
 opt-level = 3

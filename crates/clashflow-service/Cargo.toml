@@ -1,0 +1,19 @@
+[package]
+name = "clashflow-service"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "clashflow-service"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clashflow-common.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-service.workspace = true
+windows-sys.workspace = true
