@@ -1,8 +1,8 @@
 use anyhow::{Context, Result, anyhow};
 use clashflow_common::{
     LEGACY_SERVICE_NAME, SERVICE_DESCRIPTION, SERVICE_DISPLAY_NAME, SERVICE_NAME, ServiceRequest,
-    find_core_bin, find_wintun_dll, installed_service_core_exe, installed_service_dir,
-    installed_service_exe, installed_service_wintun_dll, send_pipe_request,
+    VC_RUNTIME_DLLS, find_core_bin, find_wintun_dll, installed_service_core_exe,
+    installed_service_dir, installed_service_exe, installed_service_wintun_dll, send_pipe_request,
 };
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -61,6 +61,17 @@ pub fn install_service(
 
     // Remove legacy Mihomo binary from service dir if upgrading from pre-meow-rs service
     let _ = std::fs::remove_file(dst_dir.join("mihomo.exe"));
+
+    // Stage bundled VC++ runtime DLLs next to trusted meow.exe so LocalSystem works on clean Windows PCs
+    if let Some(core_parent) = core_source.parent() {
+        for dll in VC_RUNTIME_DLLS {
+            let src = core_parent.join(dll);
+            let dst = dst_dir.join(dll);
+            if src.is_file() && !same_path(&src, &dst) {
+                let _ = std::fs::copy(&src, &dst);
+            }
+        }
+    }
 
     // Stage wintun.dll next to the trusted meow.exe
     if let Some(wintun_source) = wintun_src.filter(|p| p.is_file()).or_else(find_wintun_dll) {
@@ -139,6 +150,9 @@ pub fn uninstall_service() -> Result<()> {
     let _ = std::fs::remove_file(installed_service_core_exe());
     let _ = std::fs::remove_file(dst_dir.join("mihomo.exe"));
     let _ = std::fs::remove_file(installed_service_wintun_dll());
+    for dll in VC_RUNTIME_DLLS {
+        let _ = std::fs::remove_file(dst_dir.join(dll));
+    }
     let _ = std::fs::remove_file(installed_service_exe());
     let _ = std::fs::remove_dir(dst_dir);
 

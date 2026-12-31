@@ -42,8 +42,9 @@
   - **自定义分流规则（支持导入/导出）**：支持 `DOMAIN-SUFFIX`、`DOMAIN`、`DOMAIN-KEYWORD`、`IP-CIDR`、`PROCESS-NAME` 规则的增删改启停，自动置顶高优先级写入配置并热重载生效；支持通过原生 Windows 文件对话框导入/导出 `.yaml / .json / .txt`，以及一键剪贴板导入与自动去重。
   - **开机自动启动**：直接配置 Windows `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 开机静默启动至托盘。
 
-### 📦 单文件无黑框绿色发布
-- Release 构建内置 Gzip 压缩的 `meow.exe`、`wintun.dll` 与无黑框 `clashflow-service.exe`，生成单一独立的 **`dist/ClashFlow.exe`**（`IMAGE_SUBSYSTEM_WINDOWS_GUI`，约 30 MB，全程无控制台黑框），拷贝到任意目录即可直接运行。
+### 📦 单文件无黑框绿色发布（零运行库依赖）
+- 主程序与 TUN 服务组件采用 **静态 CRT（`+crt-static`）** 编译，同时 Release 单文件内置 Gzip 压缩的 `meow.exe`、`wintun.dll`、无黑框 `clashflow-service.exe` 及 `meow.exe` 所需的 `msvcp140.dll` / `vcruntime140.dll` / `vcruntime140_1.dll`，生成单一独立的 **`dist/ClashFlow.exe`**（`IMAGE_SUBSYSTEM_WINDOWS_GUI`，约 31 MB，全程无控制台黑框）。
+- **无需预装 Visual C++ Redistributable**：拷贝到任意纯净 Windows 10 / 11 电脑即可双击直接运行。
 - 首次启动会自动将旧版 `%APPDATA%\MihomoFlow` 中的订阅、自定义规则、DNS 覆写与流量统计数据平滑迁移至 `%APPDATA%\ClashFlow`。
 
 ---
@@ -105,7 +106,7 @@ cargo test --workspace
 .\scripts\build-release.ps1
 ```
 
-构建完成后将在 `dist/` 目录下生成唯一文件 **`dist\ClashFlow.exe`**，内嵌图标、meow-rs 内核、Wintun 驱动及 TUN 服务插件，可独立分发并双击运行。
+构建完成后将在 `dist/` 目录下生成唯一文件 **`dist\ClashFlow.exe`**，静态链接 CRT 并内嵌图标、meow-rs 内核、Wintun 驱动、TUN 服务插件及配套 VC++ 运行库 DLL，可独立分发至未安装 VC++ 运行库的纯净 Windows 电脑双击运行。
 
 ---
 

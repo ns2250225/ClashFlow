@@ -245,6 +245,12 @@ impl CoreManager {
                 }
             }
             let log_text = std::fs::read_to_string(&log_path).unwrap_or_default();
+            let missing_dll = exit_status.code() == Some(-1073741515); // 0xC0000135 STATUS_DLL_NOT_FOUND
+            if missing_dll {
+                return Err(anyhow!(
+                    "meow-rs 内核启动失败（缺少系统运行库 DLL，请安装最新单文件版或 VC++ 运行库）"
+                ));
+            }
             return Err(anyhow!(
                 "meow-rs 内核启动失败并退出 ({exit_status}): {}",
                 log_text.trim()

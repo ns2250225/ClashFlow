@@ -9,6 +9,9 @@ fn main() {
         println!("cargo:rerun-if-changed=../../target/bundle/meow.exe.gz");
         println!("cargo:rerun-if-changed=../../target/bundle/wintun.dll.gz");
         println!("cargo:rerun-if-changed=../../target/bundle/clashflow-service.exe.gz");
+        println!("cargo:rerun-if-changed=../../target/bundle/msvcp140.dll.gz");
+        println!("cargo:rerun-if-changed=../../target/bundle/vcruntime140.dll.gz");
+        println!("cargo:rerun-if-changed=../../target/bundle/vcruntime140_1.dll.gz");
     }
 
     #[cfg(target_os = "windows")]

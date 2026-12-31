@@ -7,6 +7,11 @@ pub const LEGACY_APP_DIR_NAME: &str = "MihomoFlow";
 pub const CORE_BIN_NAME: &str = "meow.exe";
 pub const WINTUN_DLL_NAME: &str = "wintun.dll";
 pub const SERVICE_BIN_NAME: &str = "clashflow-service.exe";
+pub const VC_RUNTIME_DLLS: &[&str] = &[
+    "msvcp140.dll",
+    "vcruntime140.dll",
+    "vcruntime140_1.dll",
+];
 
 #[derive(Debug, Clone)]
 pub struct AppPaths {
@@ -123,6 +128,14 @@ fn candidate_resource_dirs() -> Vec<PathBuf> {
 }
 
 pub fn find_core_bin() -> Option<PathBuf> {
+    // Prefer the self-extracted bundle core dir first when present (it ships side-by-side VC++ CRT DLLs & wintun.dll)
+    if let Some(base) = BaseDirs::new() {
+        let core_dir = base.config_dir().join(APP_DIR_NAME).join("core");
+        let bundled = core_dir.join(CORE_BIN_NAME);
+        if core_dir.join(".bundle_sha").is_file() && bundled.is_file() {
+            return Some(bundled);
+        }
+    }
     for dir in candidate_resource_dirs() {
         let p = dir.join(CORE_BIN_NAME);
         if p.is_file() {
